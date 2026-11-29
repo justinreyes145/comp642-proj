@@ -1,15 +1,19 @@
 # Event Ticketing Database Project
 
+Members: Justin Reyes, Diego Arteaga
+
 This project uses PostgreSQL, MongoDB, and Redis to support an event ticketing service. PostgreSQL owns events, inventory, orders, and payments. MongoDB stores event-specific content and reviews. Redis provides the cache and trending data for the application.
 
-## Start the local databases
+## Start the local demo
 
 While Docker Desktop is running, open terminal in the repo and run:
 
 ```sh
-docker compose up -d --wait
+docker compose up -d --build --wait
 docker compose ps
 ```
+
+Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. The [REST API docs](http://127.0.0.1:8000/docs) are available in the same app. Set `APP_PORT` before starting Compose if the default port is in use and open the corresponding localhost URL.
 
 On a fresh start, PostgreSQL and MongoDB apply the numbered migration files in their `init` directories in order. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
@@ -19,7 +23,23 @@ On a fresh start, PostgreSQL and MongoDB apply the numbered migration files in t
 | MongoDB | `mongodb://127.0.0.1:27017/ticketing` |
 | Redis | `redis://127.0.0.1:6379/0` |
 
-If a port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT` in your shell before starting Compose and use that port in the connection URL. When the API joins the Compose stack, it can use the service hostnames `postgres`, `mongo`, and `redis` with their standard container ports.
+If a database port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT` in your shell before starting Compose and use that port in the connection URL. The API uses the service hostnames `postgres`, `mongo`, and `redis` with their standard container ports.
+
+## Browse events and check the cache
+
+1. Select **Valley Conference Center** in the venue filter and select **Filter**. The list shows events `105` and `106`.
+2. Open **AI and Data Science Conference**. Check the available ticket counts, speakers, schedule, and reviews.
+3. Reload the event and open **Trending**. Both detail views count toward the ranking. Listing or filtering events leaves their view counts unchanged.
+
+The API uses `GET /venues`, `GET /events?venue_id=1`, `GET /events/105`, and `GET /trending` for this workflow. Event details include `X-Event-Cache: MISS` when loaded from PostgreSQL and MongoDB and `X-Event-Cache: HIT` when served from Redis. Run the requests below within 60 seconds of each other and after the previous cached copy has expired to see both headers. Each request adds one view.
+
+```sh
+curl.exe -i http://127.0.0.1:8000/events/105
+curl.exe -i http://127.0.0.1:8000/events/105
+docker compose exec -T redis redis-cli TTL event:105
+```
+
+The 60-second TTL bounds how long cached details can lag behind the databases during local testing while leaving time to demonstrate a hit. Future purchase, review, and event edits should invalidate the affected event cache after a successful write.
 
 ## Shared event IDs
 

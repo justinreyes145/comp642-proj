@@ -1,0 +1,158 @@
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
+from pydantic import ValidationError
+from pymongo import MongoClient
+from redis import Redis
+
+from .models import EventDetails, EventSummary, TrendingEvent, Venue
+
+STATIC_DIR = Path(__file__).with_name("static")
+CACHE_TTL_SECONDS = 60
+TRENDING_KEY = "events:trending"
+MAX_DATABASE_ID = 2_147_483_647
+EVENT_SUMMARY_SQL = """
+    SELECT events.id, events.title, events.category, events.starts_at,
+           json_build_object('id', venues.id, 'name', venues.name, 'city', venues.city) AS venue
+    FROM events
+    JOIN venues ON venues.id = events.venue_id
+"""
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Open database clients at startup and close them on shutdown."""
+    pool = ConnectionPool(
+        os.environ["POSTGRES_URL"],
+        kwargs={"row_factory": dict_row},
+        min_size=1,
+        max_size=4,
+        timeout=5,
+        open=False,
+    )
+    with (
+        pool,
+        MongoClient(os.environ["MONGO_URL"], serverSelectionTimeoutMS=5000) as mongo,
+        Redis.from_url(os.environ["REDIS_URL"], decode_responses=True, socket_timeout=5) as redis,
+    ):
+        pool.wait(timeout=10)
+        app.state.postgres = pool
+        app.state.event_content = mongo.get_default_database().event_content
+        app.state.redis = redis
+        yield
+
+
+app = FastAPI(title="Event Ticketing API", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    """Serve the browser entry page."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    """Confirm the app has started and can respond to Compose."""
+    return {"status": "ok"}
+
+
+@app.get("/venues", response_model=list[Venue])
+def list_venues(request: Request):
+    """List venues for the browse filter in alphabetical order."""
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute("SELECT id, name, city FROM venues ORDER BY name, id").fetchall()
+
+
+@app.get("/events", response_model=list[EventSummary])
+def list_events(
+    request: Request,
+    venue_id: Annotated[int | None, Query(ge=1, le=MAX_DATABASE_ID)] = None,
+):
+    """List events by start time, with an optional venue filter."""
+    order_by = " ORDER BY events.starts_at, events.id"
+    with request.app.state.postgres.connection() as conn:
+        if venue_id is None:
+            return conn.execute(EVENT_SUMMARY_SQL + order_by).fetchall()
+        return conn.execute(
+            EVENT_SUMMARY_SQL + " WHERE events.venue_id = %s" + order_by,
+            (venue_id,),
+        ).fetchall()
+
+
+@app.get("/events/{event_id}", response_model=EventDetails)
+def event_details(
+    event_id: Annotated[int, PathParam(ge=1, le=MAX_DATABASE_ID)],
+    request: Request,
+    response: Response,
+):
+    """Serve cached or freshly assembled event details and record one view."""
+    redis = request.app.state.redis
+    cache_key = f"event:{event_id}"
+    response.headers["Cache-Control"] = "no-store"
+
+    cached = redis.get(cache_key)
+    if cached is not None:
+        try:
+            event = EventDetails.model_validate_json(cached)
+        except ValidationError:
+            pass  # Replace outdated cache payloads from the databases.
+        else:
+            redis.zincrby(TRENDING_KEY, 1, cache_key)
+            response.headers["X-Event-Cache"] = "HIT"
+            return event
+
+    with request.app.state.postgres.connection() as conn:
+        summary = conn.execute(
+            EVENT_SUMMARY_SQL + " WHERE events.id = %s",
+            (event_id,),
+        ).fetchone()
+        if summary is None:
+            raise HTTPException(status_code=404, detail="Event not found.")
+
+        ticket_types = conn.execute(
+            """
+            SELECT id, name, price, quantity_remaining
+            FROM ticket_types
+            WHERE event_id = %s
+            ORDER BY price, id
+            """,
+            (event_id,),
+        ).fetchall()
+
+    content = request.app.state.event_content.find_one({"eventId": event_id}, {"_id": 0})
+    event = EventDetails(**summary, ticket_types=ticket_types, content=content or {})
+    with redis.pipeline() as pipe:
+        pipe.set(cache_key, event.model_dump_json(), ex=CACHE_TTL_SECONDS)
+        pipe.zincrby(TRENDING_KEY, 1, cache_key)
+        pipe.execute()
+    response.headers["X-Event-Cache"] = "MISS"
+    return event
+
+
+@app.get("/trending", response_model=list[TrendingEvent])
+def list_trending(request: Request, response: Response):
+    """Return the top ten events in Redis rank order with PostgreSQL summaries."""
+    response.headers["Cache-Control"] = "no-store"
+    scores = request.app.state.redis.zrange(TRENDING_KEY, 0, 9, desc=True, withscores=True)
+    if not scores:
+        return []
+
+    ranked = [(int(member.removeprefix("event:")), int(score)) for member, score in scores]
+    with request.app.state.postgres.connection() as conn:
+        rows = conn.execute(
+            EVENT_SUMMARY_SQL + " WHERE events.id = ANY(%s)",
+            ([event_id for event_id, _ in ranked],),
+        ).fetchall()
+
+    events = {row["id"]: row for row in rows}
+    return [TrendingEvent(**events[event_id], views=views) for event_id, views in ranked if event_id in events]

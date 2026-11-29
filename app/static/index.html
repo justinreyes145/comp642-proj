@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Event Ticketing</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/events.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/">Event Ticketing</a>
+            <nav aria-label="Main navigation">
+                <a id="browse-nav" href="/"><span aria-hidden="true">▦</span> Browse</a>
+                <a id="trending-nav" href="/?view=trending"><span aria-hidden="true">★</span> Trending</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <a id="back-link" class="back-link" href="/" hidden>Back to events</a>
+        <h1 id="page-title">Browse events</h1>
+        <div class="workspace">
+            <aside id="filters" class="filters-panel" aria-labelledby="filters-title" hidden>
+                <h2 id="filters-title">Filters</h2>
+                <form class="filters" action="/" method="get">
+                    <label for="venue">Venue</label>
+                    <select id="venue" name="venue">
+                        <option value="">All venues</option>
+                    </select>
+                    <button type="submit">Filter</button>
+                </form>
+            </aside>
+            <section class="event-panel" aria-labelledby="page-title">
+                <p id="status" role="status">Loading events…</p>
+                <div id="results"></div>
+                <noscript>Enable JavaScript to browse events.</noscript>
+            </section>
+        </div>
+    </main>
+</body>
+</html>

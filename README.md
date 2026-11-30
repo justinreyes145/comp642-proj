@@ -4,6 +4,8 @@ Members: Justin Reyes, Diego Arteaga
 
 This project uses PostgreSQL, MongoDB, and Redis to support an event ticketing service. PostgreSQL owns accounts, events, inventory, orders, and payments. MongoDB stores event-specific content and reviews. Redis stores sessions, cached event details, and trending data.
 
+Use the [feature checklist](docs/FEATURE_CHECKLIST.md) to see which parts of the outline are complete and pick the next item to work on.
+
 ## Start the local demo
 
 While Docker Desktop is running, open terminal in the repo and run:

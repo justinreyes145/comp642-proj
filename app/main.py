@@ -13,9 +13,11 @@ from pydantic import ValidationError
 from pymongo import MongoClient
 from redis import Redis
 
+from .auth import AdminUser, router as auth_router, seed_demo_admin
 from .models import EventDetails, EventSummary, TrendingEvent, Venue
 
 STATIC_DIR = Path(__file__).with_name("static")
+PAGES_DIR = Path(__file__).with_name("pages")
 CACHE_TTL_SECONDS = 60
 TRENDING_KEY = "events:trending"
 MAX_DATABASE_ID = 2_147_483_647
@@ -44,6 +46,8 @@ async def lifespan(app: FastAPI):
         Redis.from_url(os.environ["REDIS_URL"], decode_responses=True, socket_timeout=5) as redis,
     ):
         pool.wait(timeout=10)
+        if demo_password := os.environ.get("DEMO_ADMIN_PASSWORD"):
+            seed_demo_admin(pool, demo_password)
         app.state.postgres = pool
         app.state.event_content = mongo.get_default_database().event_content
         app.state.redis = redis
@@ -52,12 +56,26 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Event Ticketing API", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.include_router(auth_router)
 
 
 @app.get("/", include_in_schema=False)
 def index():
     """Serve the browser entry page."""
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/signup", include_in_schema=False)
+@app.get("/login", include_in_schema=False)
+def account_page():
+    """Serve the shared browser entry page for sign-in and signup."""
+    return FileResponse(PAGES_DIR / "account.html")
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_dashboard(_admin: AdminUser):
+    """Serve the admin landing page after checking the current role."""
+    return FileResponse(PAGES_DIR / "admin.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health", include_in_schema=False)

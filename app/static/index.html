@@ -6,6 +6,7 @@
     <title>Event Ticketing</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script src="/static/events.js" defer></script>
+    <script src="/static/auth.js" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -14,6 +15,9 @@
             <nav aria-label="Main navigation">
                 <a id="browse-nav" href="/"><span aria-hidden="true">▦</span> Browse</a>
                 <a id="trending-nav" href="/?view=trending"><span aria-hidden="true">★</span> Trending</a>
+                <a id="admin-nav" href="/admin" hidden>Admin dashboard</a>
+                <a id="sign-in-nav" href="/login">Sign in</a>
+                <button id="sign-out-nav" class="nav-action" type="button" hidden>Sign out</button>
             </nav>
         </div>
     </header>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in | Event Ticketing</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/auth.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/">Event Ticketing</a>
+            <nav aria-label="Main navigation">
+                <a href="/"><span aria-hidden="true">▦</span> Browse</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h1 id="account-title">Sign in</h1>
+        <section class="event-panel account-panel" aria-labelledby="account-title">
+            <p id="account-status" class="account-status" role="status" hidden></p>
+            <form id="account-form" class="account-form" method="post" hidden>
+                <div id="name-field" class="account-field" hidden>
+                    <label for="account-name">Name</label>
+                    <input id="account-name" name="name" type="text" autocomplete="name" maxlength="100" disabled>
+                </div>
+                <div class="account-field">
+                    <label for="account-email">Email</label>
+                    <input id="account-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+                </div>
+                <div class="account-field">
+                    <label for="account-password">Password</label>
+                    <input id="account-password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
+                </div>
+                <button type="submit">Sign in</button>
+            </form>
+            <p class="account-switch"><a id="account-switch" href="/signup">Create a customer account</a></p>
+            <noscript>Enable JavaScript to use the account form.</noscript>
+        </section>
+    </main>
+</body>
+</html>

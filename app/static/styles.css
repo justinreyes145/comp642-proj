@@ -78,7 +78,7 @@ p { margin: .5rem 0 1rem; }
 
 .event-panel { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.5rem); border: 4px solid var(--primary); }
 
-select, button {
+input, select, button {
     max-width: 100%;
     min-height: 2.5rem;
     padding: .4rem .65rem;
@@ -92,6 +92,31 @@ select, button {
 button { border-color: var(--primary); background: var(--primary); color: var(--paper); cursor: pointer; }
 
 button:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+
+button:disabled { opacity: .65; cursor: wait; }
+
+nav .nav-action, nav .nav-action:hover {
+    padding-inline: .25rem;
+    border-color: transparent;
+    background: var(--paper);
+    color: var(--primary);
+}
+
+.account-panel { max-width: 28rem; }
+
+.account-form, .account-field { display: grid; gap: .4rem; }
+
+.account-form { gap: 1rem; }
+
+.account-form input { width: 100%; }
+
+.account-form button { justify-self: start; }
+
+.account-status { color: var(--muted); }
+
+.account-error { color: var(--primary-hover); }
+
+.account-switch { margin: 1rem 0 0; }
 
 #status, .event-meta { color: var(--muted); }
 

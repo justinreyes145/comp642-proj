@@ -5,11 +5,12 @@ services:
       POSTGRES_URL: postgresql://ticketing:ticketing_dev@postgres:5432/ticketing
       MONGO_URL: mongodb://mongo:27017/ticketing
       REDIS_URL: redis://redis:6379/0
+      DEMO_ADMIN_PASSWORD: TicketingAdmin2026!
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      postgres-migrate:
+        condition: service_completed_successfully
       mongo:
         condition: service_healthy
       redis:
@@ -36,6 +37,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  postgres-migrate:
+    image: postgres:17
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ticketing
+      PGUSER: ticketing
+      PGPASSWORD: ticketing_dev
+    volumes:
+      - ./db/postgres/migrations:/migrations:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/migrations/001_accounts.sql"]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   mongo:
     image: mongo:8.0

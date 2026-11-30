@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin dashboard | Event Ticketing</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/auth.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/">Event Ticketing</a>
+            <nav aria-label="Main navigation">
+                <a href="/"><span aria-hidden="true">▦</span> Browse</a>
+                <a id="admin-nav" href="/admin" aria-current="page">Admin dashboard</a>
+                <a id="sign-in-nav" href="/login" hidden>Sign in</a>
+                <button id="sign-out-nav" class="nav-action" type="button" hidden>Sign out</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <h1 id="admin-title">Admin dashboard</h1>
+        <section class="event-panel" aria-labelledby="admin-title">
+            <p>Signed in as an administrator.</p>
+        </section>
+    </main>
+</body>
+</html>

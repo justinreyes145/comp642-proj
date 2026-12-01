@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Venue(BaseModel):
@@ -43,3 +43,12 @@ class TrendingEvent(EventSummary):
     """Pair an event summary with its Redis view count."""
 
     views: int
+
+# Ticket purchase (6)
+class PurchaseRequest(BaseModel):
+    """Accept a ticket type and quantity for a customer purchase."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_type_id: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=10)

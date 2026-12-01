@@ -93,6 +93,16 @@ def require_admin(user: CurrentUser) -> UserAccount:
 
 AdminUser = Annotated[UserAccount, Depends(require_admin)]
 
+# Customer role check (5)
+def require_customer(user: CurrentUser) -> UserAccount:
+    """Limit customer routes to signed-in accounts with the customer role."""
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Customer access required.")
+    return user
+
+
+CustomerUser = Annotated[UserAccount, Depends(require_customer)]
+
 
 @router.post("/signup", status_code=201, response_model=UserAccount)
 def signup(account: Signup, request: Request, response: Response):

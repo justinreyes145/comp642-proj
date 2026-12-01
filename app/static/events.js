@@ -132,9 +132,74 @@ async function viewEvent() {
     if (content.description) results.append(element("p", content.description));
     if (content.tags?.length) results.append(element("p", `Tags: ${content.tags.join(", ")}`));
 
-    addSection("Tickets", ["Ticket type", "Price", "Available"],
-        event.ticket_types.map((ticket) => [ticket.name, dollars.format(ticket.price), ticket.quantity_remaining]),
-        "No ticket types are listed.");
+    // Display available tickets with purchase controls (6)
+    results.append(element("h2", "Tickets"));
+
+    if (event.ticket_types.length) {
+        for (const ticket of event.ticket_types) {
+            const section = element("div");
+            section.className = "ticket-option";
+
+            const name = element("h3", ticket.name);
+            const price = element("p", `Price: ${dollars.format(ticket.price)}`);
+            const available = element("p", `Available: ${ticket.quantity_remaining}`);
+
+            const quantityLabel = element("label", "Quantity: ");
+            const quantity = element("input");
+
+            quantity.type = "number";
+            quantity.min = "1";
+            quantity.max = String(Math.min(10, ticket.quantity_remaining));
+            quantity.value = "1";
+            quantity.disabled = ticket.quantity_remaining === 0;
+
+            const button = element("button", "Purchase tickets");
+            button.type = "button";
+            button.disabled = ticket.quantity_remaining === 0;
+
+            const message = element("p");
+            message.className = "purchase-status";
+            message.setAttribute("aria-live", "polite");
+
+            button.addEventListener("click", async () => {
+                const count = Number(quantity.value);
+
+                if (
+                    !Number.isInteger(count) ||
+                    count < 1 ||
+                    count > 10 ||
+                    count > ticket.quantity_remaining
+                ) {
+                    message.textContent = "Please enter a valid ticket quantity.";
+                    message.className = "purchase-status error";
+                    return;
+                }
+
+                button.disabled = true;
+
+                try {
+                    await purchaseTickets(ticket.id, count, message);
+                } finally {
+                    button.disabled = false;
+                }
+            });
+
+            quantityLabel.append(quantity);
+
+            section.append(
+                name,
+                price,
+                available,
+                quantityLabel,
+                button,
+                message
+            );
+
+            results.append(section);
+        }
+    } else {
+        results.append(element("p", "No ticket types are listed."));
+    }
 
     if (content.speakers?.length) {
         addSection("Speakers", ["Name", "Organization", "Topics"], content.speakers.map((speaker) => [
@@ -158,6 +223,45 @@ async function viewEvent() {
         `${review.rating}/5`, review.comment,
     ]), "No reviews yet.");
     status.hidden = true;
+}
+
+// Ticket purchase (6)
+// Submit a ticket purchase to the backend.
+async function purchaseTickets(ticketId, quantity, message) {
+    message.textContent = "Processing purchase...";
+    message.className = "purchase-status";
+
+    try {
+        const response = await fetch("/purchases", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                ticket_type_id: ticketId,
+                quantity: quantity,
+            }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.detail || "Purchase failed.");
+        }
+
+        message.textContent =
+            `Purchase successful! Order #${data.order_id}. Total: ${dollars.format(Number(data.total))}`;
+
+        message.className = "purchase-status success";
+
+        // Reload event details to show updated ticket availability.
+        results.replaceChildren();
+        await viewEvent();
+
+    } catch (error) {
+        message.textContent = error.message;
+        message.className = "purchase-status error";
+    }
 }
 
 // Choose the page from the URL and display any loading error.

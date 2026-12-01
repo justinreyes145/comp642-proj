@@ -13,8 +13,8 @@ from pydantic import ValidationError
 from pymongo import MongoClient
 from redis import Redis
 
-from .auth import AdminUser, router as auth_router, seed_demo_admin
-from .models import EventDetails, EventSummary, TrendingEvent, Venue
+from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
+from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue
 
 STATIC_DIR = Path(__file__).with_name("static")
 PAGES_DIR = Path(__file__).with_name("pages")
@@ -27,6 +27,17 @@ EVENT_SUMMARY_SQL = """
     FROM events
     JOIN venues ON venues.id = events.venue_id
 """
+
+# Shared event-cache invalidation (34)
+def invalidate_event(redis: Redis, event_id: int) -> None:
+    """Clear cached event details while preserving its trending score."""
+    redis.delete(f"event:{event_id}")
+
+
+# Ticket purchase (6)
+def simulate_payment(amount) -> bool:
+    """Simulate an approved payment without processing real money."""
+    return True # changed from true
 
 
 @asynccontextmanager
@@ -174,3 +185,106 @@ def list_trending(request: Request, response: Response):
 
     events = {row["id"]: row for row in rows}
     return [TrendingEvent(**events[event_id], views=views) for event_id, views in ranked if event_id in events]
+
+
+# Ticket purchase (6)
+@app.post("/purchases", status_code=201)
+def create_purchase(
+    purchase: PurchaseRequest,
+    request: Request,
+    user: CustomerUser,
+):
+    """Purchase tickets using one atomic database transaction."""
+
+    with request.app.state.postgres.connection() as conn:
+        with conn.transaction():
+
+            # Lock inventory to prevent concurrent overselling.
+            ticket = conn.execute(
+                """
+                SELECT id, event_id, price, quantity_remaining
+                FROM ticket_types
+                WHERE id = %s
+                FOR UPDATE
+                """,
+                (purchase.ticket_type_id,),
+            ).fetchone()
+
+            if ticket is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Ticket type not found.",
+                )
+
+            if ticket["quantity_remaining"] < purchase.quantity:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Not enough tickets available.",
+                )
+
+            # Calculate the price using the database value.
+            amount = ticket["price"] * purchase.quantity
+
+            # Create the order.
+            order = conn.execute(
+                """
+                INSERT INTO orders (user_id)
+                VALUES (%s)
+                RETURNING id
+                """,
+                (user.id,),
+            ).fetchone()
+
+            order_id = order["id"]
+
+            # Create the order item.
+            conn.execute(
+                """
+                INSERT INTO order_items
+                    (order_id, ticket_type_id, quantity, unit_price)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (
+                    order_id,
+                    purchase.ticket_type_id,
+                    purchase.quantity,
+                    ticket["price"],
+                ),
+            )
+
+            # Simulate payment.
+            if not simulate_payment(amount):
+                raise HTTPException(
+                    status_code=402,
+                    detail="Payment declined.",
+                )
+
+            # Record successful payment.
+            conn.execute(
+                """
+                INSERT INTO payments (order_id, amount)
+                VALUES (%s, %s)
+                """,
+                (order_id, amount),
+            )
+
+            # Reduce available inventory.
+            conn.execute(
+                """
+                UPDATE ticket_types
+                SET quantity_remaining = quantity_remaining - %s
+                WHERE id = %s
+                """,
+                (purchase.quantity, purchase.ticket_type_id),
+            )
+
+    # Only invalidate the cache after the transaction commits.
+    invalidate_event(request.app.state.redis, ticket["event_id"])
+
+    return {
+        "order_id": order_id,
+        "ticket_type_id": purchase.ticket_type_id,
+        "quantity": purchase.quantity,
+        "total": str(amount),
+        "payment_status": "successful",
+    }

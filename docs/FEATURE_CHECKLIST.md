@@ -10,7 +10,7 @@ Keep item numbers stable so dependency references stay accurate.
 - [x] **02. Browse events and filter by venue.** Let visitors view the event list and select a venue. Covers event browsing and Part A, SQL Query 1.
 - [x] **03. View event details and availability.** Show the venue, ticket prices, remaining inventory by ticket type, and event content such as schedules, performers, and reviews. Covers event details and Part A, SQL Query 4.
 - [x] **04. View trending events.** Show the top 10 ranked by views. Each detail request adds one view, including cache hits. Covers Part C, Redis Use Case 2.
-- [ ] **05. Add a customer role check.** Share a `CustomerUser` dependency for purchases, personal order history, and reviews. Supports the agreed customer permissions. (depends on item 01)
+- [x] **05. Add a customer role check.** Share a `CustomerUser` dependency for purchases, personal order history, and reviews. Supports the agreed customer permissions. (depends on item 01)
 - [ ] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
 - [ ] **07. View My Orders.** Show the tickets purchased by the signed-in customer. Covers order history and Part A, SQL Query 2. (depends on item 05)
 - [ ] **08. Post an event review.** Let a signed-in customer submit a rating and comment and see the result on the event page. Covers event reviews and can demonstrate a Part B update. (depends on items 05 and 34)

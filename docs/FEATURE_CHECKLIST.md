@@ -11,7 +11,7 @@ Keep item numbers stable so dependency references stay accurate.
 - [x] **03. View event details and availability.** Show the venue, ticket prices, remaining inventory by ticket type, and event content such as schedules, performers, and reviews. Covers event details and Part A, SQL Query 4.
 - [x] **04. View trending events.** Show the top 10 ranked by views. Each detail request adds one view, including cache hits. Covers Part C, Redis Use Case 2.
 - [x] **05. Add a customer role check.** Share a `CustomerUser` dependency for purchases, personal order history, and reviews. Supports the agreed customer permissions. (depends on item 01)
-- [ ] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
+- [x] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
 - [ ] **07. View My Orders.** Show the tickets purchased by the signed-in customer. Covers order history and Part A, SQL Query 2. (depends on item 05)
 - [ ] **08. Post an event review.** Let a signed-in customer submit a rating and comment and see the result on the event page. Covers event reviews and can demonstrate a Part B update. (depends on items 05 and 34)
 
@@ -54,7 +54,7 @@ Use these eight query ideas to demonstrate Part B from the GUI through the REST 
 
 - [x] **32. Connect all three databases through the API.** On a cache miss, `GET /events/{id}` combines PostgreSQL ticket and venue data with MongoDB event content and stores the result in Redis. Covers application integration and the required cross-database feature.
 - [x] **33. Cache event details with a TTL.** The README walkthrough shows a miss, database retrieval, cache population, and a subsequent hit. The cache expires after 60 seconds. Covers Part C, Redis Use Case 1.
-- [ ] **34. Add shared event-cache invalidation.** Provide an `invalidate_event(event_id)` helper that clears cached details and preserves the trending score. Purchase, review, and admin write features use it after successful writes. (depends on item 33)
+- [x] **34. Add shared event-cache invalidation.** Provide an `invalidate_event(event_id)` helper that clears cached details and preserves the trending score. Purchase, review, and admin write features use it after successful writes. (depends on item 33)
 - [ ] **35. Run the caching experiment.** Fetch the same event at least 10 times per condition, with and without caching. Record minimum, maximum, mean, and median latency in milliseconds. Covers the performance experiment. (depends on item 33)
 - [ ] **36. Chart and interpret the results.** Compare both conditions, explain the timing difference, describe when caching helps or can cause problems, and justify the TTL. Covers the performance visualization and analysis. (depends on item 35)
 

@@ -22,7 +22,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [x] **09. Protect the admin dashboard.** Send the demo admin to `/admin` and enforce the admin role on the server. Supports the administrator workflows in the application scenario.
 - [ ] **10. Create and edit events.** Store the title, category, start time, and venue in PostgreSQL. Link MongoDB content with `event_content.eventId = events.id` and update individual content fields to preserve the `reviews` array. Covers event management and supports Part B inserts and updates. (depends on item 34)
 - [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL. Covers ticket-type management. (depends on item 34)
-- [ ] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
+- [x] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
 - [ ] **13. Show tickets sold per event.** Sum purchased quantities by event. Covers Part A, SQL Query 3.
 - [ ] **14. Show revenue per event.** Calculate ticket revenue by event. Covers Part A, SQL Query 5.
 - [ ] **15. Show top customers.** Rank customers by the number of tickets they bought. Covers Part A, SQL Query 6.

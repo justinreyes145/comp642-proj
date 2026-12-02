@@ -16,6 +16,7 @@ from redis import Redis
 from redis.exceptions import RedisError
 from decimal import Decimal
 
+from .admin import router as admin_router
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
 from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue, CustomerOrder
 
@@ -71,6 +72,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Event Ticketing API", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth_router)
+app.include_router(admin_router)
 
 
 @app.get("/", include_in_schema=False)

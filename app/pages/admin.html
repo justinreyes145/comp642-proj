@@ -6,6 +6,7 @@
     <title>Admin dashboard | Event Ticketing</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script src="/static/auth.js" defer></script>
+    <script src="/static/admin.js" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -22,8 +23,23 @@
 
     <main class="container">
         <h1 id="admin-title">Admin dashboard</h1>
-        <section class="event-panel" aria-labelledby="admin-title">
-            <p>Signed in as an administrator.</p>
+        <section class="event-panel" aria-labelledby="inventory-title">
+            <h2 id="inventory-title">Ticket inventory</h2>
+            <p id="inventory-status" role="status">Loading ticket inventory…</p>
+            <div id="inventory-table" class="table-wrap" hidden>
+                <table aria-labelledby="inventory-title">
+                    <thead>
+                        <tr>
+                            <th scope="col">Event</th>
+                            <th scope="col">Ticket type</th>
+                            <th scope="col">Capacity</th>
+                            <th scope="col">Remaining</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-rows"></tbody>
+                </table>
+            </div>
+            <noscript>Enable JavaScript to view ticket inventory.</noscript>
         </section>
     </main>
 </body>

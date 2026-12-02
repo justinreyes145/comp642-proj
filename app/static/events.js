@@ -142,76 +142,64 @@ async function viewEvent() {
 
             const name = element("h3", ticket.name);
             const price = element("p", `Price: ${dollars.format(ticket.price)}`);
-            const available = element("p", `Available: ${ticket.quantity_remaining}`);
+            let remaining = ticket.quantity_remaining;
+            const available = element("p", `Available: ${remaining}`);
 
             const quantityLabel = element("label", "Quantity: ");
             const quantity = element("input");
 
             quantity.type = "number";
             quantity.min = "1";
-            quantity.max = String(Math.min(10, ticket.quantity_remaining));
-            quantity.value = "1";
-            quantity.disabled = ticket.quantity_remaining === 0;
+            quantity.max = String(Math.min(10, remaining));
+            quantity.value = remaining > 0 ? "1" : "";
 
             const button = element("button", "Purchase tickets");
             button.type = "button";
-            button.disabled = ticket.quantity_remaining === 0;
 
             const failButton = element("button", "Test Failed Payment (Rollback)");
             failButton.type = "button";
-            failButton.disabled = ticket.quantity_remaining === 0;
-
-            failButton.addEventListener("click", async () => {
-                const count = Number(quantity.value);
-
-                if (
-                    !Number.isInteger(count) ||
-                    count < 1 ||
-                    count > 10 ||
-                    count > ticket.quantity_remaining
-                ) {
-                    message.textContent = "Please enter a valid ticket quantity.";
-                    message.className = "purchase-status error";
-                    return;
-                }
-
-                button.disabled = true;
-                failButton.disabled = true;
-
-                try {
-                    await purchaseTickets(ticket.id, count, message, true);
-                } finally {
-                    button.disabled = false;
-                    failButton.disabled = false;
-                }
-            });
 
             const message = element("p");
             message.className = "purchase-status";
             message.setAttribute("aria-live", "polite");
 
-            button.addEventListener("click", async () => {
+            const controls = [quantity, button, failButton];
+            for (const control of controls) control.disabled = remaining === 0;
+
+            // Update this ticket's inventory and keep its receipt visible after checkout.
+            async function submitPurchase(simulateFailure) {
                 const count = Number(quantity.value);
 
-                if (
-                    !Number.isInteger(count) ||
-                    count < 1 ||
-                    count > 10 ||
-                    count > ticket.quantity_remaining
-                ) {
+                if (!Number.isInteger(count) || count < 1 || count > Math.min(10, remaining)) {
                     message.textContent = "Please enter a valid ticket quantity.";
                     message.className = "purchase-status error";
                     return;
                 }
 
-                button.disabled = true;
+                for (const control of controls) control.disabled = true;
+                message.textContent = "Processing purchase...";
+                message.className = "purchase-status";
 
                 try {
-                    await purchaseTickets(ticket.id, count, message);
+                    const receipt = await purchaseTickets(ticket.id, count, simulateFailure);
+                    remaining = receipt.quantity_remaining;
+                    const maxQuantity = Math.min(10, remaining);
+                    available.textContent = `Available: ${remaining}`;
+                    quantity.max = String(maxQuantity);
+                    quantity.value = remaining > 0 ? String(Math.min(count, maxQuantity)) : "";
+                    message.textContent =
+                        `Purchase successful! Order #${receipt.order_id}. Total: ${dollars.format(receipt.total)}`;
+                    message.className = "purchase-status success";
+                } catch (error) {
+                    message.textContent = error.message;
+                    message.className = "purchase-status error";
                 } finally {
-                    button.disabled = false;
+                    for (const control of controls) control.disabled = remaining === 0;
                 }
-            });
+            }
+
+            button.addEventListener("click", () => submitPurchase(false));
+            failButton.addEventListener("click", () => submitPurchase(true));
 
             quantityLabel.append(quantity);
 
@@ -255,47 +243,25 @@ async function viewEvent() {
     status.hidden = true;
 }
 
-// Ticket purchase (6)
-// Submit a ticket purchase to the backend.
-// Ticket purchase (6)
-// Submit a ticket purchase to the backend.
-async function purchaseTickets(ticketId, quantity, message, simulateFailure = false) {
-    message.textContent = "Processing purchase...";
-    message.className = "purchase-status";
+// Submit a ticket purchase and return its committed receipt.
+async function purchaseTickets(ticketId, quantity, simulateFailure) {
+    const response = await fetch("/purchases", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            ticket_type_id: ticketId,
+            quantity,
+            simulate_payment_failure: simulateFailure,
+        }),
+    });
 
-    try {
-        const response = await fetch("/purchases", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                ticket_type_id: ticketId,
-                quantity: quantity,
-                simulate_payment_failure: simulateFailure,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.detail || "Purchase failed.");
-        }
-
-        message.textContent =
-            `Purchase successful! Order #${data.order_id}. Total: 
-        ${dollars.format(Number(data.total))}`;
-
-        message.className = "purchase-status success";
-
-        // Reload event details to show updated ticket availability.
-        results.replaceChildren();
-        await viewEvent();
-
-    } catch (error) {
-        message.textContent = error.message;
-        message.className = "purchase-status error";
+    if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        throw new Error(typeof error?.detail === "string" ? error.detail : "Purchase failed.");
     }
+    return response.json();
 }
 
 // Choose the page from the URL and display any loading error.

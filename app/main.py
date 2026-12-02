@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import ValidationError
 from pymongo import MongoClient
 from redis import Redis
+from redis.exceptions import RedisError
 from decimal import Decimal
 
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
@@ -22,6 +24,7 @@ PAGES_DIR = Path(__file__).with_name("pages")
 CACHE_TTL_SECONDS = 60
 TRENDING_KEY = "events:trending"
 MAX_DATABASE_ID = 2_147_483_647
+logger = logging.getLogger(__name__)
 EVENT_SUMMARY_SQL = """
     SELECT events.id, events.title, events.category, events.starts_at,
            json_build_object('id', venues.id, 'name', venues.name, 'city', venues.city) AS venue
@@ -281,22 +284,32 @@ def create_purchase(
             )
 
             # Reduce available inventory.
-            conn.execute(
+            inventory = conn.execute(
                 """
                 UPDATE ticket_types
                 SET quantity_remaining = quantity_remaining - %s
                 WHERE id = %s
+                RETURNING quantity_remaining
                 """,
                 (purchase.quantity, purchase.ticket_type_id),
-            )
+            ).fetchone()
 
-    # Only invalidate the cache after the transaction commits.
-    invalidate_event(request.app.state.redis, ticket["event_id"])
+    # The purchase is committed even if Redis cannot invalidate its cached details.
+    try:
+        invalidate_event(request.app.state.redis, ticket["event_id"])
+    except RedisError:
+        logger.warning(
+            "Could not invalidate event %s cache after committing order %s",
+            ticket["event_id"],
+            order_id,
+            exc_info=True,
+        )
 
     return {
         "order_id": order_id,
         "ticket_type_id": purchase.ticket_type_id,
         "quantity": purchase.quantity,
+        "quantity_remaining": inventory["quantity_remaining"],
         "total": str(amount),
         "payment_status": "successful",
     }

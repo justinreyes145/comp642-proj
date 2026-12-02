@@ -54,6 +54,7 @@ async function loadAccountNavigation() {
         console.error("Navigation error:", error);
     }
 }
+
 // Configure the shared form for customer signup or sign-in.
 function setupAccountForm() {
     const form = document.querySelector("#account-form");

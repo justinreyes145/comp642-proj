@@ -157,6 +157,35 @@ async function viewEvent() {
             button.type = "button";
             button.disabled = ticket.quantity_remaining === 0;
 
+            const failButton = element("button", "Test Failed Payment");
+            failButton.type = "button";
+            failButton.disabled = ticket.quantity_remaining === 0;
+
+            failButton.addEventListener("click", async () => {
+                const count = Number(quantity.value);
+
+                if (
+                    !Number.isInteger(count) ||
+                    count < 1 ||
+                    count > 10 ||
+                    count > ticket.quantity_remaining
+                ) {
+                    message.textContent = "Please enter a valid ticket quantity.";
+                    message.className = "purchase-status error";
+                    return;
+                }
+
+                button.disabled = true;
+                failButton.disabled = true;
+
+                try {
+                    await purchaseTickets(ticket.id, count, message, true);
+                } finally {
+                    button.disabled = false;
+                    failButton.disabled = false;
+                }
+            });
+
             const message = element("p");
             message.className = "purchase-status";
             message.setAttribute("aria-live", "polite");
@@ -192,6 +221,7 @@ async function viewEvent() {
                 available,
                 quantityLabel,
                 button,
+                failButton,
                 message
             );
 
@@ -227,8 +257,7 @@ async function viewEvent() {
 
 // Ticket purchase (6)
 // Submit a ticket purchase to the backend.
-async function purchaseTickets(ticketId, quantity, message) {
-    message.textContent = "Processing purchase...";
+async function purchaseTickets(ticketId, quantity, message, simulateFailure = false)    message.textContent = "Processing purchase...";
     message.className = "purchase-status";
 
     try {
@@ -240,6 +269,7 @@ async function purchaseTickets(ticketId, quantity, message) {
             body: JSON.stringify({
                 ticket_type_id: ticketId,
                 quantity: quantity,
+                simulate_payment_failure: simulateFailure,
             }),
         });
 

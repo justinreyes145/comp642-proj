@@ -35,10 +35,9 @@ def invalidate_event(redis: Redis, event_id: int) -> None:
 
 
 # Ticket purchase (6)
-def simulate_payment(amount) -> bool:
-    """Simulate an approved payment without processing real money."""
-    return True # changed from true
-
+def simulate_payment(amount, succeed=True) -> bool:
+    """Simulate an approved or declined payment."""
+    return succeed
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -253,7 +252,10 @@ def create_purchase(
             )
 
             # Simulate payment.
-            if not simulate_payment(amount):
+            if not simulate_payment(
+                amount,
+                succeed=not purchase.simulate_payment_failure
+            ):
                 raise HTTPException(
                     status_code=402,
                     detail="Payment declined.",

@@ -52,3 +52,4 @@ class PurchaseRequest(BaseModel):
 
     ticket_type_id: int = Field(gt=0)
     quantity: int = Field(gt=0, le=10)
+    simulate_payment_failure: bool = False

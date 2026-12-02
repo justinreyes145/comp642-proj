@@ -4,6 +4,8 @@ Use this list to pick the next piece of work. Add your name beside an open item 
 
 Keep item numbers stable so dependency references stay accurate.
 
+PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, and payments. MongoDB's `event_content` collection owns flexible event content and reviews. Redis stores cached event details, trending scores, and sessions.
+
 ## Customer features
 
 - [x] **01. Create an account and sign in.** Register a customer and return them to Browse after sign-in. Covers account creation in the application scenario.
@@ -13,13 +15,13 @@ Keep item numbers stable so dependency references stay accurate.
 - [x] **05. Add a customer role check.** Share a `CustomerUser` dependency for purchases, personal order history, and reviews. Supports the agreed customer permissions. (depends on item 01)
 - [x] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
 - [x] **07. View My Orders.** Show the tickets purchased by the signed-in customer. Covers order history and Part A, SQL Query 2. (depends on item 05)
-- [ ] **08. Post an event review.** Let a signed-in customer submit a rating and comment and see the result on the event page. Covers event reviews and can demonstrate a Part B update. (depends on items 05 and 34)
+- [ ] **08. Post an event review.** Append the rating and comment to the matching MongoDB `event_content.reviews` array, using the signed-in customer's PostgreSQL ID as `userId`. Show the saved review on the event page. Covers event reviews and a Part B update. (depends on items 05 and 34)
 
 ## Admin features
 
 - [x] **09. Protect the admin dashboard.** Send the demo admin to `/admin` and enforce the admin role on the server. Supports the administrator workflows in the application scenario.
-- [ ] **10. Create and edit events.** Manage core event fields in PostgreSQL and flexible event content in MongoDB. Covers event management and supports Part B insert and update demonstrations. (depends on item 34)
-- [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities. Covers ticket-type management. (depends on item 34)
+- [ ] **10. Create and edit events.** Store the title, category, start time, and venue in PostgreSQL. Link MongoDB content with `event_content.eventId = events.id` and update individual content fields to preserve the `reviews` array. Covers event management and supports Part B inserts and updates. (depends on item 34)
+- [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL. Covers ticket-type management. (depends on item 34)
 - [ ] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
 - [ ] **13. Show tickets sold per event.** Sum purchased quantities by event. Covers Part A, SQL Query 3.
 - [ ] **14. Show revenue per event.** Calculate ticket revenue by event. Covers Part A, SQL Query 5.
@@ -30,7 +32,7 @@ Keep item numbers stable so dependency references stay accurate.
 
 ## PostgreSQL design and query coverage
 
-- [x] **19. Build the relational schema and seed data.** Include the seven required entities, constraints, indexes, and relationships. `order_items` connects orders and ticket types in a many-to-many relationship. Covers the Part A schema and sample-data requirements.
+- [x] **19. Build the relational schema and seed data.** Include the seven required entities, constraints, indexes, and relationships. `order_items` connects orders and ticket types in a many-to-many relationship. Apply schema changes through a Compose migration so existing Docker volumes receive them. Covers the Part A schema and sample-data requirements.
 - [ ] **20. Demonstrate at least two queries joining three or more tables.** Covers the Part A SQL join requirement. (depends on two qualifying queries, such as items 07 and 14)
 
 ## MongoDB design and query coverage

@@ -15,6 +15,14 @@ class InventoryRow(BaseModel):
     quantity_remaining: int
 
 
+class EventSalesRow(BaseModel):
+    """Report the number of paid tickets for one event."""
+
+    event_id: int
+    event_title: str
+    tickets_sold: int
+
+
 @router.get("/inventory", response_model=list[InventoryRow])
 def list_inventory(request: Request, response: Response, _admin: AdminUser):
     """Read the current stock for all ticket types directly from PostgreSQL."""
@@ -29,5 +37,25 @@ def list_inventory(request: Request, response: Response, _admin: AdminUser):
             FROM events
             JOIN ticket_types ON ticket_types.event_id = events.id
             ORDER BY events.title, events.id, ticket_types.name, ticket_types.id
+            """
+        ).fetchall()
+
+
+@router.get("/sales-by-event", response_model=list[EventSalesRow])
+def list_sales_by_event(request: Request, response: Response, _admin: AdminUser):
+    """Sum paid ticket quantities per event, including events with zero sales."""
+    response.headers["Cache-Control"] = "no-store"
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            """
+            SELECT events.id AS event_id,
+                   events.title AS event_title,
+                   COALESCE(SUM(order_items.quantity) FILTER (WHERE payments.order_id IS NOT NULL), 0) AS tickets_sold
+            FROM events
+            LEFT JOIN ticket_types ON ticket_types.event_id = events.id
+            LEFT JOIN order_items ON order_items.ticket_type_id = ticket_types.id
+            LEFT JOIN payments ON payments.order_id = order_items.order_id
+            GROUP BY events.id, events.title
+            ORDER BY events.title, events.id
             """
         ).fetchall()

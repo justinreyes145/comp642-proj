@@ -23,7 +23,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [ ] **10. Create and edit events.** Store the title, category, start time, and venue in PostgreSQL. Link MongoDB content with `event_content.eventId = events.id` and update individual content fields to preserve the `reviews` array. Covers event management and supports Part B inserts and updates. (depends on item 34)
 - [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL. Covers ticket-type management. (depends on item 34)
 - [x] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
-- [ ] **13. Show tickets sold per event.** Sum purchased quantities by event. Covers Part A, SQL Query 3.
+- [x] **13. Show tickets sold per event.** Sum paid ticket quantities by event and include events with zero sales. Covers Part A, SQL Query 3.
 - [ ] **14. Show revenue per event.** Calculate ticket revenue by event. Covers Part A, SQL Query 5.
 - [ ] **15. Show top customers.** Rank customers by the number of tickets they bought. Covers Part A, SQL Query 6.
 - [ ] **16. Filter events by sales threshold.** Show events whose ticket sales exceed a value entered by the admin. Covers Part A, SQL Query 7.
@@ -33,7 +33,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 ## PostgreSQL design and query coverage
 
 - [x] **19. Build the relational schema and seed data.** Include the seven required entities, constraints, indexes, and relationships. `order_items` connects orders and ticket types in a many-to-many relationship. Apply schema changes through a Compose migration so existing Docker volumes receive them. Covers the Part A schema and sample-data requirements.
-- [ ] **20. Demonstrate at least two queries joining three or more tables.** Covers the Part A SQL join requirement. (depends on two qualifying queries, such as items 07 and 14)
+- [x] **20. Demonstrate at least two queries joining three or more tables.** My Orders and Tickets sold per event each join four tables. Covers the Part A SQL join requirement. (depends on items 07 and 13)
 
 ## MongoDB design and query coverage
 

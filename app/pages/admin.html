@@ -23,24 +23,42 @@
 
     <main class="container">
         <h1 id="admin-title">Admin dashboard</h1>
-        <section class="event-panel" aria-labelledby="inventory-title">
-            <h2 id="inventory-title">Ticket inventory</h2>
-            <p id="inventory-status" role="status">Loading ticket inventory…</p>
-            <div id="inventory-table" class="table-wrap" hidden>
-                <table aria-labelledby="inventory-title">
-                    <thead>
-                        <tr>
-                            <th scope="col">Event</th>
-                            <th scope="col">Ticket type</th>
-                            <th scope="col">Capacity</th>
-                            <th scope="col">Remaining</th>
-                        </tr>
-                    </thead>
-                    <tbody id="inventory-rows"></tbody>
-                </table>
-            </div>
-            <noscript>Enable JavaScript to view ticket inventory.</noscript>
-        </section>
+        <div class="workspace">
+            <section class="event-panel" aria-labelledby="inventory-title">
+                <h2 id="inventory-title">Ticket inventory</h2>
+                <p id="inventory-status" role="status">Loading ticket inventory…</p>
+                <div id="inventory-table" class="table-wrap" hidden>
+                    <table aria-labelledby="inventory-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Event</th>
+                                <th scope="col">Ticket type</th>
+                                <th scope="col">Capacity</th>
+                                <th scope="col">Remaining</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-rows"></tbody>
+                    </table>
+                </div>
+                <noscript>Enable JavaScript to view ticket inventory.</noscript>
+            </section>
+            <section class="event-panel" aria-labelledby="sales-by-event-title">
+                <h2 id="sales-by-event-title">Tickets sold by event</h2>
+                <p id="sales-by-event-status" role="status">Loading ticket sales…</p>
+                <div id="sales-by-event-table" class="table-wrap" hidden>
+                    <table aria-labelledby="sales-by-event-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Event</th>
+                                <th scope="col">Tickets sold</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sales-by-event-rows"></tbody>
+                    </table>
+                </div>
+                <noscript>Enable JavaScript to view ticket sales.</noscript>
+            </section>
+        </div>
     </main>
 </body>
 </html>

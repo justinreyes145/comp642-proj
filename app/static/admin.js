@@ -1,33 +1,47 @@
-// Fetch current ticket inventory and display one row per ticket type.
-async function loadInventory() {
-    const status = document.querySelector("#inventory-status");
+// Load one dashboard table and handle its empty and error states.
+async function loadAdminTable({section, path, fields, emptyMessage, label}) {
+    const status = document.querySelector(`#${section}-status`);
     try {
-        const response = await fetch("/admin/inventory");
+        const response = await fetch(path);
         if (response.status === 401 || response.status === 403) {
-            status.textContent = "Sign in as an administrator to view ticket inventory.";
+            status.textContent = `Sign in as an administrator to view ${label}.`;
             document.querySelector("#sign-in-nav").hidden = false;
             return;
         }
-        if (!response.ok) throw new Error("Inventory request failed.");
+        if (!response.ok) throw new Error("Dashboard request failed.");
 
-        const inventory = await response.json();
-        if (inventory.length === 0) {
-            status.textContent = "No ticket types have been added.";
+        const entries = await response.json();
+        if (entries.length === 0) {
+            status.textContent = emptyMessage;
             return;
         }
 
-        const rows = document.querySelector("#inventory-rows");
-        for (const {event_title, ticket_type, capacity, quantity_remaining} of inventory) {
+        const rows = document.querySelector(`#${section}-rows`);
+        for (const entry of entries) {
             const row = rows.insertRow();
-            for (const value of [event_title, ticket_type, capacity, quantity_remaining]) {
-                row.insertCell().textContent = value;
+            for (const field of fields) {
+                row.insertCell().textContent = entry[field];
             }
         }
-        document.querySelector("#inventory-table").hidden = false;
+        document.querySelector(`#${section}-table`).hidden = false;
         status.hidden = true;
     } catch {
-        status.textContent = "Ticket inventory could not be loaded. Refresh the page to try again.";
+        status.textContent = `Could not load ${label}. Refresh the page to try again.`;
     }
 }
 
-loadInventory();
+loadAdminTable({
+    section: "inventory",
+    path: "/admin/inventory",
+    fields: ["event_title", "ticket_type", "capacity", "quantity_remaining"],
+    emptyMessage: "No ticket types have been added.",
+    label: "ticket inventory",
+});
+
+loadAdminTable({
+    section: "sales-by-event",
+    path: "/admin/sales-by-event",
+    fields: ["event_title", "tickets_sold"],
+    emptyMessage: "No events have been added.",
+    label: "ticket sales",
+});

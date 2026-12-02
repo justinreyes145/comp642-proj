@@ -102,6 +102,37 @@ nav .nav-action, nav .nav-action:hover {
     color: var(--primary);
 }
 
+.admin-report-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-bottom: 1rem;
+    padding-bottom: .35rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.admin-report-tabs button {
+    padding-inline: .85rem;
+    border-color: var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 650;
+    text-align: left;
+}
+
+.admin-report-tabs button:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.admin-report-tabs button[aria-selected="true"] {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--paper);
+}
+
+.event-panel[role="tabpanel"] > h2 { margin-top: 0; }
+
 .account-panel { max-width: 28rem; }
 
 .account-form, .account-field { display: grid; gap: .4rem; }

@@ -23,8 +23,14 @@
 
     <main class="container">
         <h1 id="admin-title">Admin dashboard</h1>
+        <div id="admin-report-tabs" class="admin-report-tabs" role="tablist" aria-label="Admin reports">
+            <button id="inventory-tab" type="button" role="tab" aria-selected="true" aria-controls="inventory-panel">Ticket inventory</button>
+            <button id="sales-by-event-tab" type="button" role="tab" aria-selected="false" aria-controls="sales-by-event-panel" tabindex="-1">Tickets sold by event</button>
+            <button id="revenue-by-event-tab" type="button" role="tab" aria-selected="false" aria-controls="revenue-by-event-panel" tabindex="-1">Ticket revenue by event</button>
+            <button id="top-customers-tab" type="button" role="tab" aria-selected="false" aria-controls="top-customers-panel" tabindex="-1">Top customers</button>
+        </div>
         <div class="workspace">
-            <section class="event-panel" aria-labelledby="inventory-title">
+            <section id="inventory-panel" class="event-panel" role="tabpanel" aria-labelledby="inventory-tab" tabindex="0">
                 <h2 id="inventory-title">Ticket inventory</h2>
                 <p id="inventory-status" role="status">Loading ticket inventory…</p>
                 <div id="inventory-table" class="table-wrap" hidden>
@@ -42,7 +48,7 @@
                 </div>
                 <noscript>Enable JavaScript to view ticket inventory.</noscript>
             </section>
-            <section class="event-panel" aria-labelledby="sales-by-event-title">
+            <section id="sales-by-event-panel" class="event-panel" role="tabpanel" aria-labelledby="sales-by-event-tab" tabindex="0" hidden>
                 <h2 id="sales-by-event-title">Tickets sold by event</h2>
                 <p id="sales-by-event-status" role="status">Loading ticket sales…</p>
                 <div id="sales-by-event-table" class="table-wrap" hidden>
@@ -58,7 +64,7 @@
                 </div>
                 <noscript>Enable JavaScript to view ticket sales.</noscript>
             </section>
-            <section class="event-panel" aria-labelledby="revenue-by-event-title">
+            <section id="revenue-by-event-panel" class="event-panel" role="tabpanel" aria-labelledby="revenue-by-event-tab" tabindex="0" hidden>
                 <h2 id="revenue-by-event-title">Ticket revenue by event</h2>
                 <p id="revenue-by-event-status" role="status">Loading ticket revenue…</p>
                 <div id="revenue-by-event-table" class="table-wrap" hidden>
@@ -73,6 +79,23 @@
                     </table>
                 </div>
                 <noscript>Enable JavaScript to view ticket revenue.</noscript>
+            </section>
+            <section id="top-customers-panel" class="event-panel" role="tabpanel" aria-labelledby="top-customers-tab" tabindex="0" hidden>
+                <h2 id="top-customers-title">Top customers</h2>
+                <p id="top-customers-status" role="status">Loading top customers…</p>
+                <div id="top-customers-table" class="table-wrap" hidden>
+                    <table aria-labelledby="top-customers-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Customer</th>
+                                <th scope="col">Email</th>
+                                <th scope="col">Tickets purchased</th>
+                            </tr>
+                        </thead>
+                        <tbody id="top-customers-rows"></tbody>
+                    </table>
+                </div>
+                <noscript>Enable JavaScript to view top customers.</noscript>
             </section>
         </div>
     </main>

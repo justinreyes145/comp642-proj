@@ -1,4 +1,36 @@
 const adminDollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+const adminTabs = Array.from(document.querySelectorAll("#admin-report-tabs [role='tab']"));
+
+// Show the selected report and keep it in the keyboard tab order.
+function selectAdminTab(selectedTab) {
+    for (const tab of adminTabs) {
+        const selected = tab === selectedTab;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+}
+
+adminTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectAdminTab(tab));
+
+    // Move between reports with the arrow, Home, or End keys.
+    tab.addEventListener("keydown", (event) => {
+        const tabIndexes = {
+            ArrowLeft: (index + adminTabs.length - 1) % adminTabs.length,
+            ArrowRight: (index + 1) % adminTabs.length,
+            Home: 0,
+            End: adminTabs.length - 1,
+        };
+        const nextIndex = tabIndexes[event.key];
+        if (!Number.isInteger(nextIndex)) return;
+
+        event.preventDefault();
+        const nextTab = adminTabs[nextIndex];
+        selectAdminTab(nextTab);
+        nextTab.focus();
+    });
+});
 
 // Load one dashboard table and handle its empty and error states.
 async function loadAdminTable({section, path, fields, emptyMessage, label, formatters = {}}) {
@@ -56,4 +88,12 @@ loadAdminTable({
     emptyMessage: "No events have been added.",
     label: "ticket revenue",
     formatters: {ticket_revenue: adminDollars.format},
+});
+
+loadAdminTable({
+    section: "top-customers",
+    path: "/admin/top-customers",
+    fields: ["customer_name", "customer_email", "tickets_purchased"],
+    emptyMessage: "No customers have purchased tickets yet.",
+    label: "top customers",
 });

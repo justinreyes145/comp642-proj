@@ -33,6 +33,15 @@ class EventRevenueRow(BaseModel):
     ticket_revenue: Decimal
 
 
+class CustomerSalesRow(BaseModel):
+    """Report the number of paid tickets purchased by one customer."""
+
+    customer_id: int
+    customer_name: str
+    customer_email: str
+    tickets_purchased: int
+
+
 @router.get("/inventory", response_model=list[InventoryRow])
 def list_inventory(request: Request, response: Response, _admin: AdminUser):
     """Read the current stock for all ticket types directly from PostgreSQL."""
@@ -91,5 +100,27 @@ def list_revenue_by_event(request: Request, response: Response, _admin: AdminUse
             LEFT JOIN payments ON payments.order_id = order_items.order_id
             GROUP BY events.id, events.title
             ORDER BY events.title, events.id
+            """
+        ).fetchall()
+
+
+@router.get("/top-customers", response_model=list[CustomerSalesRow])
+def list_top_customers(request: Request, response: Response, _admin: AdminUser):
+    """Rank customers with paid purchases by their total ticket quantity."""
+    response.headers["Cache-Control"] = "no-store"
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            """
+            SELECT users.id AS customer_id,
+                   users.name AS customer_name,
+                   users.email AS customer_email,
+                   SUM(order_items.quantity) AS tickets_purchased
+            FROM users
+            JOIN orders ON orders.user_id = users.id
+            JOIN order_items ON order_items.order_id = orders.id
+            JOIN payments ON payments.order_id = orders.id
+            WHERE users.role = 'customer'
+            GROUP BY users.id, users.name, users.email
+            ORDER BY tickets_purchased DESC, users.name, users.id
             """
         ).fetchall()

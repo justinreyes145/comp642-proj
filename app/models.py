@@ -72,23 +72,3 @@ class CustomerOrder(BaseModel):
     created_at: datetime
     items: list[OrderItemDetails]
     total: Decimal
-
-
-# Event reviews (8)
-class ReviewRequest(BaseModel):
-    """Accept a customer's event rating and comment."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    rating: int = Field(ge=1, le=5)
-    comment: str = Field(min_length=1, max_length=1000)
-
-
-class ReviewDetails(BaseModel):
-    """Describe a submitted event review."""
-
-    id: int
-    customer_name: str
-    rating: int
-    comment: str
-    created_at: datetime

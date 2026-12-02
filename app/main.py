@@ -15,8 +15,7 @@ from redis import Redis
 from decimal import Decimal
 
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
-from .models import (EventDetails, EventSummary, PurchaseRequest, TrendingEvent, 
-                     Venue, CustomerOrder, ReviewDetails, ReviewRequest)
+from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue, CustomerOrder
 
 STATIC_DIR = Path(__file__).with_name("static")
 PAGES_DIR = Path(__file__).with_name("pages")
@@ -353,68 +352,3 @@ def list_my_orders(request: Request, user: CustomerUser):
         )
 
     return list(orders.values())
-
-# Event reviews (8)
-@app.post("/events/{event_id}/reviews", status_code=201)
-def create_review(
-    event_id: Annotated[int, PathParam(ge=1, le=MAX_DATABASE_ID)],
-    review: ReviewRequest,
-    request: Request,
-    user: CustomerUser,
-):
-    """Allow a signed-in customer to review an event."""
-
-    with request.app.state.postgres.connection() as conn:
-        event = conn.execute(
-            "SELECT id FROM events WHERE id = %s",
-            (event_id,),
-        ).fetchone()
-
-        if event is None:
-            raise HTTPException(status_code=404, detail="Event not found.")
-
-        result = conn.execute(
-            """
-            INSERT INTO reviews (user_id, event_id, rating, comment)
-            VALUES (%s, %s, %s, %s)
-            RETURNING id, rating, comment, created_at
-            """,
-            (user.id, event_id, review.rating, review.comment.strip()),
-        ).fetchone()
-
-        customer = conn.execute(
-            "SELECT name FROM users WHERE id = %s",
-            (user.id,),
-        ).fetchone()
-
-    invalidate_event(request.app.state.redis, event_id)
-
-    return {
-        **result,
-        "customer_name": customer["name"],
-    }
-
-
-@app.get("/events/{event_id}/reviews")
-def list_event_reviews(
-    event_id: Annotated[int, PathParam(ge=1, le=MAX_DATABASE_ID)],
-    request: Request,
-):
-    """Return reviews submitted for an event."""
-
-    with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            """
-            SELECT
-                r.id,
-                u.name AS customer_name,
-                r.rating,
-                r.comment,
-                r.created_at
-            FROM reviews r
-            JOIN users u ON u.id = r.user_id
-            WHERE r.event_id = %s
-            ORDER BY r.created_at DESC, r.id DESC
-            """,
-            (event_id,),
-        ).fetchall()

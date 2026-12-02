@@ -146,30 +146,3 @@ td a { font-weight: 650; text-underline-offset: .15em; }
     main { padding-top: 1.4rem; }
     th, td { padding: .6rem; }
 }
-
-
-/* Event reviews (8) */
-.review-form,
-.review-item {
-    margin: 1rem 0;
-    padding: 1rem;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-}
-
-.review-form label {
-    display: block;
-    margin: 0.75rem 0 0.35rem;
-    font-weight: 600;
-}
-
-.review-form select,
-.review-form textarea {
-    width: 100%;
-    padding: 0.65rem;
-    margin-bottom: 0.5rem;
-}
-
-.review-item h3 {
-    margin-bottom: 0.25rem;
-}

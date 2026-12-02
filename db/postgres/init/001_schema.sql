@@ -52,16 +52,6 @@ CREATE TABLE payments (
     paid_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- Reviews (8)
-CREATE TABLE reviews (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    event_id INTEGER NOT NULL REFERENCES events(id),
-    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
-    comment TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE INDEX events_venue_id_idx ON events (venue_id);
 CREATE INDEX orders_user_id_created_at_idx ON orders (user_id, created_at);
 CREATE INDEX order_items_ticket_type_id_idx ON order_items (ticket_type_id);

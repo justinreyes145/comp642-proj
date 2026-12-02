@@ -249,10 +249,14 @@ async function viewEvent() {
             results.append(element("p", content.ageRestriction ? `Ages ${content.ageRestriction} and up` : "All ages"));
         }
     }
-    await loadEventReviews(event.id);
+    addSection("Reviews", ["Rating", "Comment"], (content.reviews || []).map((review) => [
+        `${review.rating}/5`, review.comment,
+    ]), "No reviews yet.");
     status.hidden = true;
 }
 
+// Ticket purchase (6)
+// Submit a ticket purchase to the backend.
 // Ticket purchase (6)
 // Submit a ticket purchase to the backend.
 async function purchaseTickets(ticketId, quantity, message, simulateFailure = false) {
@@ -305,178 +309,5 @@ async function loadPage() {
         status.textContent = error instanceof TypeError ? "Event data could not be loaded. Try refreshing the page." : error.message;
     }
 }
-
-
-// Event reviews (8)
-// Display reviews and allow signed-in customers to submit one.
-async function loadEventReviews(eventId) {
-    results.append(element("h2", "Reviews"));
-
-    const reviewsContainer = element("div");
-    results.append(reviewsContainer);
-
-    // Check whether a customer is signed in.
-    let signedIn = false;
-
-    try {
-        const accountResponse = await fetch("/auth/me", {
-            cache: "no-store"
-        });
-
-        if (accountResponse.ok) {
-            const user = await accountResponse.json();
-            signedIn = user.role === "customer";
-        }
-    } catch {
-        // Reviews can still be displayed if authentication lookup fails.
-    }
-
-    // Show the review form only to signed-in customers.
-    if (signedIn) {
-        const form = element("form");
-        form.className = "review-form";
-
-        const heading = element("h3", "Write a review");
-
-        const ratingLabel = element("label", "Rating (1–5 stars)");
-        const rating = element("select");
-        rating.required = true;
-
-        for (let i = 1; i <= 5; i++) {
-            rating.add(new Option(`${i} star${i > 1 ? "s" : ""}`, i));
-        }
-
-        const commentLabel = element("label", "Your comment");
-        const comment = element("textarea");
-        comment.required = true;
-        comment.maxLength = 1000;
-        comment.rows = 4;
-
-        const button = element("button", "Submit Review");
-        button.type = "submit";
-
-        const feedback = element("p");
-        feedback.setAttribute("aria-live", "polite");
-
-        form.append(
-            heading,
-            ratingLabel,
-            rating,
-            commentLabel,
-            comment,
-            button,
-            feedback
-        );
-
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
-
-            const text = comment.value.trim();
-
-            if (!text) {
-                feedback.textContent = "Please enter a comment.";
-                return;
-            }
-
-            button.disabled = true;
-            feedback.textContent = "Submitting review...";
-
-            try {
-                const response = await fetch(
-                    `/events/${eventId}/reviews`,
-                    {
-                        method: "POST",
-                        credentials: "same-origin",
-                        headers: {
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify({
-                            rating: Number(rating.value),
-                            comment: text,
-                        }),
-                    }
-                );
-
-                const responseText = await response.text();
-
-                console.log("Review POST status:", response.status);
-                console.log("Review POST response:", responseText);
-
-                let data = {};
-
-                try {
-                    data = JSON.parse(responseText);
-                } catch {
-                    throw new Error(
-                        `Backend returned non-JSON response (${response.status}): ${responseText}`
-                    );
-                }
-
-                if (!response.ok) {
-                    throw new Error(data.detail || "Could not submit review.");
-                }
-
-                feedback.textContent = "Review submitted successfully!";
-                comment.value = "";
-
-                // Refresh the displayed reviews.
-                await displayReviews(eventId, reviewsContainer);
-
-            } catch (error) {
-                feedback.textContent = error.message;
-            } finally {
-                button.disabled = false;
-            }
-        });
-
-        results.append(form);
-    } else {
-        results.append(
-            element("p", "Sign in as a customer to submit a review.")
-        );
-    }
-
-    await displayReviews(eventId, reviewsContainer);
-}
-
-
-// Retrieve and display reviews from PostgreSQL.
-async function displayReviews(eventId, container) {
-    try {
-        const response = await fetch(`/events/${eventId}/reviews`);
-
-        if (!response.ok) {
-            throw new Error("Could not load reviews.");
-        }
-
-        const reviews = await response.json();
-        container.replaceChildren();
-
-        if (!reviews.length) {
-            container.append(element("p", "No reviews yet."));
-            return;
-        }
-
-        for (const review of reviews) {
-            const section = element("div");
-            section.className = "review-item";
-
-            section.append(
-                element("h3", review.customer_name),
-                element("p", `${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)} (${review.rating}/5)`),
-                element("p", review.comment),
-                element(
-                    "small",
-                    new Date(review.created_at).toLocaleDateString()
-                )
-            );
-
-            container.append(section);
-        }
-    } catch (error) {
-        container.append(element("p", error.message));
-    }
-}
-
 
 loadPage();

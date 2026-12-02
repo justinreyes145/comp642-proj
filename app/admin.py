@@ -1,6 +1,7 @@
 from decimal import Decimal
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
 from .auth import AdminUser
@@ -61,23 +62,31 @@ def list_inventory(request: Request, response: Response, _admin: AdminUser):
 
 
 @router.get("/sales-by-event", response_model=list[EventSalesRow])
-def list_sales_by_event(request: Request, response: Response, _admin: AdminUser):
-    """Sum paid ticket quantities per event, including events with zero sales."""
+def list_sales_by_event(
+    request: Request,
+    response: Response,
+    _admin: AdminUser,
+    threshold: Annotated[int | None, Query(ge=0)] = None,
+):
+    """Sum paid ticket quantities by event and apply an optional strict cutoff."""
     response.headers["Cache-Control"] = "no-store"
+    query = """
+        SELECT events.id AS event_id,
+               events.title AS event_title,
+               COALESCE(SUM(order_items.quantity) FILTER (WHERE payments.order_id IS NOT NULL), 0) AS tickets_sold
+        FROM events
+        LEFT JOIN ticket_types ON ticket_types.event_id = events.id
+        LEFT JOIN order_items ON order_items.ticket_type_id = ticket_types.id
+        LEFT JOIN payments ON payments.order_id = order_items.order_id
+        GROUP BY events.id, events.title
+        """
+    params = ()
+    if threshold is not None:
+        query += "HAVING SUM(order_items.quantity) FILTER (WHERE payments.order_id IS NOT NULL) > %s\n"
+        params = (threshold,)
+
     with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            """
-            SELECT events.id AS event_id,
-                   events.title AS event_title,
-                   COALESCE(SUM(order_items.quantity) FILTER (WHERE payments.order_id IS NOT NULL), 0) AS tickets_sold
-            FROM events
-            LEFT JOIN ticket_types ON ticket_types.event_id = events.id
-            LEFT JOIN order_items ON order_items.ticket_type_id = ticket_types.id
-            LEFT JOIN payments ON payments.order_id = order_items.order_id
-            GROUP BY events.id, events.title
-            ORDER BY events.title, events.id
-            """
-        ).fetchall()
+        return conn.execute(query + "ORDER BY events.title, events.id", params).fetchall()
 
 
 @router.get("/revenue-by-event", response_model=list[EventRevenueRow])

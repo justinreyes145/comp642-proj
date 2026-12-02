@@ -26,7 +26,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [x] **13. Show tickets sold per event.** Sum paid ticket quantities by event and include events with zero sales. Covers Part A, SQL Query 3.
 - [x] **14. Show revenue per event.** Sum paid ticket quantities at their recorded order-item prices by event, including events with zero revenue. Covers Part A, SQL Query 5.
 - [x] **15. Show top customers.** Rank customers by the total ticket quantity across their paid orders. Covers Part A, SQL Query 6.
-- [ ] **16. Filter events by sales threshold.** Show events whose ticket sales exceed a value entered by the admin. Covers Part A, SQL Query 7.
+- [x] **16. Filter events by sales threshold.** In the Tickets sold by event tab, show events whose paid ticket counts strictly exceed a number entered by the admin. Covers Part A, SQL Query 7. (depends on item 13)
 - [ ] **17. Show monthly revenue.** Group ticket revenue by month. Covers Part A, SQL Query 8.
 - [ ] **18. Analyze event activity.** Give admins an overview of event views and sales. Covers event activity analysis in the application scenario. (depends on items 04 and 13)
 

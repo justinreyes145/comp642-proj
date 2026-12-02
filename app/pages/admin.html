@@ -50,6 +50,12 @@
             </section>
             <section id="sales-by-event-panel" class="event-panel" role="tabpanel" aria-labelledby="sales-by-event-tab" tabindex="0" hidden>
                 <h2 id="sales-by-event-title">Tickets sold by event</h2>
+                <form id="sales-filter" class="sales-filter">
+                    <label for="sales-threshold">Tickets sold above</label>
+                    <input id="sales-threshold" name="threshold" type="text" inputmode="numeric" pattern="[0-9]+" title="Enter zero or a positive whole number">
+                    <button type="submit">Apply</button>
+                    <button type="reset">Clear</button>
+                </form>
                 <p id="sales-by-event-status" role="status">Loading ticket sales…</p>
                 <div id="sales-by-event-table" class="table-wrap" hidden>
                     <table aria-labelledby="sales-by-event-title">

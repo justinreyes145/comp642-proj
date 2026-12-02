@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Orders | Event Ticketing</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="/static/auth.js" defer></script>
+    <script src="/static/orders.js" defer></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/">Event Ticketing</a>
+            <nav aria-label="Main navigation">
+                <a href="/">Browse</a>
+                <a href="/?view=trending">Trending</a>
+                <a id="my-orders-nav" href="/orders">My Orders</a>
+                <a id="admin-nav" href="/admin" hidden>Admin dashboard</a>
+                <a id="sign-in-nav" href="/login">Sign in</a>
+                <button id="sign-out-nav" class="nav-action" type="button" hidden>Sign out</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <a class="back-link" href="/">Back to events</a>
+
+        <h1>My Orders</h1>
+        <p>View your ticket purchases and order history.</p>
+
+        <section class="event-panel" aria-labelledby="orders-heading">
+            <h2 id="orders-heading">Purchase History</h2>
+
+            <p id="orders-status" role="status">
+                Loading your orders...
+            </p>
+
+            <div id="orders-results"></div>
+
+            <noscript>
+                Enable JavaScript to view your orders.
+            </noscript>
+        </section>
+    </main>
+</body>
+</html>

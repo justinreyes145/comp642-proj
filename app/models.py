@@ -53,3 +53,22 @@ class PurchaseRequest(BaseModel):
     ticket_type_id: int = Field(gt=0)
     quantity: int = Field(gt=0, le=10)
     simulate_payment_failure: bool = False
+
+
+# View orders (7)
+class OrderItemDetails(BaseModel):
+    """Describe tickets included in a customer's order."""
+
+    event_title: str
+    ticket_name: str
+    quantity: int
+    unit_price: Decimal
+
+
+class CustomerOrder(BaseModel):
+    """Describe a customer's order and its purchased tickets."""
+
+    id: int
+    created_at: datetime
+    items: list[OrderItemDetails]
+    total: Decimal

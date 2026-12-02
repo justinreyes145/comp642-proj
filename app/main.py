@@ -12,9 +12,10 @@ from psycopg_pool import ConnectionPool
 from pydantic import ValidationError
 from pymongo import MongoClient
 from redis import Redis
+from decimal import Decimal
 
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
-from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue
+from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue, CustomerOrder
 
 STATIC_DIR = Path(__file__).with_name("static")
 PAGES_DIR = Path(__file__).with_name("pages")
@@ -86,6 +87,15 @@ def account_page():
 def admin_dashboard(_admin: AdminUser):
     """Serve the admin landing page after checking the current role."""
     return FileResponse(PAGES_DIR / "admin.html", headers={"Cache-Control": "no-store"})
+
+# View orders (7)
+@app.get("/orders", include_in_schema=False)
+def orders_page(_customer: CustomerUser):
+    """Serve the signed-in customer's order history page."""
+    return FileResponse(
+        PAGES_DIR / "orders.html",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/health", include_in_schema=False)
@@ -290,3 +300,55 @@ def create_purchase(
         "total": str(amount),
         "payment_status": "successful",
     }
+
+# View orders (7)
+# Customer orders
+@app.get("/my-orders", response_model=list[CustomerOrder])
+def list_my_orders(request: Request, user: CustomerUser):
+    """Return orders and purchased tickets for the signed-in customer."""
+
+    with request.app.state.postgres.connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                o.id AS order_id,
+                o.created_at,
+                e.title AS event_title,
+                tt.name AS ticket_name,
+                oi.quantity,
+                oi.unit_price
+            FROM orders o
+            JOIN order_items oi ON oi.order_id = o.id
+            JOIN ticket_types tt ON tt.id = oi.ticket_type_id
+            JOIN events e ON e.id = tt.event_id
+            WHERE o.user_id = %s
+            ORDER BY o.id DESC
+            """,
+            (user.id,),
+        ).fetchall()
+
+    orders = {}
+
+    for row in rows:
+        order_id = row["order_id"]
+
+        if order_id not in orders:
+            orders[order_id] = {
+                "id": order_id,
+                "created_at": row["created_at"],
+                "items": [],
+                "total": Decimal("0"),
+            }
+
+        orders[order_id]["items"].append({
+            "event_title": row["event_title"],
+            "ticket_name": row["ticket_name"],
+            "quantity": row["quantity"],
+            "unit_price": row["unit_price"],
+        })
+
+        orders[order_id]["total"] += (
+            row["unit_price"] * row["quantity"]
+        )
+
+    return list(orders.values())

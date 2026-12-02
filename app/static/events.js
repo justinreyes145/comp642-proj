@@ -157,7 +157,7 @@ async function viewEvent() {
             button.type = "button";
             button.disabled = ticket.quantity_remaining === 0;
 
-            const failButton = element("button", "Test Failed Payment");
+            const failButton = element("button", "Test Failed Payment (Rollback)");
             failButton.type = "button";
             failButton.disabled = ticket.quantity_remaining === 0;
 
@@ -257,7 +257,10 @@ async function viewEvent() {
 
 // Ticket purchase (6)
 // Submit a ticket purchase to the backend.
-async function purchaseTickets(ticketId, quantity, message, simulateFailure = false)    message.textContent = "Processing purchase...";
+// Ticket purchase (6)
+// Submit a ticket purchase to the backend.
+async function purchaseTickets(ticketId, quantity, message, simulateFailure = false) {
+    message.textContent = "Processing purchase...";
     message.className = "purchase-status";
 
     try {
@@ -280,7 +283,8 @@ async function purchaseTickets(ticketId, quantity, message, simulateFailure = fa
         }
 
         message.textContent =
-            `Purchase successful! Order #${data.order_id}. Total: ${dollars.format(Number(data.total))}`;
+            `Purchase successful! Order #${data.order_id}. Total: 
+        ${dollars.format(Number(data.total))}`;
 
         message.className = "purchase-status success";
 

@@ -1,3 +1,5 @@
+console.log("AUTH.JS IS LOADING!");
+
 // Revoke the current session before returning to public browsing.
 async function signOut(event) {
     const button = event.currentTarget;
@@ -15,23 +17,43 @@ async function signOut(event) {
 // Show account links that match the active session and role.
 async function loadAccountNavigation() {
     const signIn = document.querySelector("#sign-in-nav");
+    const signOutButton = document.querySelector("#sign-out-nav");
+    const adminNav = document.querySelector("#admin-nav");
+    const ordersNav = document.querySelector("#my-orders-nav");
+
     if (!signIn) return;
 
     try {
-        const response = await fetch("/auth/me");
+        const response = await fetch("/auth/me", {
+            cache: "no-store"
+        });
+
+        console.log("Authentication response:", response.status);
+
         if (!response.ok) return;
 
         const user = await response.json();
-        const signOutButton = document.querySelector("#sign-out-nav");
+
+        console.log("Signed-in user:", user);
+        console.log("User role:", user.role);
+
         signIn.hidden = true;
         signOutButton.hidden = false;
+
+        if (adminNav) {
+            adminNav.hidden = user.role !== "admin";
+        }
+
+        if (ordersNav) {
+            ordersNav.hidden = user.role !== "customer";
+        }
+
         signOutButton.addEventListener("click", signOut);
-        document.querySelector("#admin-nav").hidden = user.role !== "admin";
-    } catch {
-        // The public links remain available if the session lookup fails.
+
+    } catch (error) {
+        console.error("Navigation error:", error);
     }
 }
-
 // Configure the shared form for customer signup or sign-in.
 function setupAccountForm() {
     const form = document.querySelector("#account-form");

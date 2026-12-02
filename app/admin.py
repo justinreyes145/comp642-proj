@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
@@ -21,6 +23,14 @@ class EventSalesRow(BaseModel):
     event_id: int
     event_title: str
     tickets_sold: int
+
+
+class EventRevenueRow(BaseModel):
+    """Report paid ticket revenue for one event in dollars."""
+
+    event_id: int
+    event_title: str
+    ticket_revenue: Decimal
 
 
 @router.get("/inventory", response_model=list[InventoryRow])
@@ -51,6 +61,30 @@ def list_sales_by_event(request: Request, response: Response, _admin: AdminUser)
             SELECT events.id AS event_id,
                    events.title AS event_title,
                    COALESCE(SUM(order_items.quantity) FILTER (WHERE payments.order_id IS NOT NULL), 0) AS tickets_sold
+            FROM events
+            LEFT JOIN ticket_types ON ticket_types.event_id = events.id
+            LEFT JOIN order_items ON order_items.ticket_type_id = ticket_types.id
+            LEFT JOIN payments ON payments.order_id = order_items.order_id
+            GROUP BY events.id, events.title
+            ORDER BY events.title, events.id
+            """
+        ).fetchall()
+
+
+@router.get("/revenue-by-event", response_model=list[EventRevenueRow])
+def list_revenue_by_event(request: Request, response: Response, _admin: AdminUser):
+    """Sum paid order items by event using the price recorded at checkout."""
+    response.headers["Cache-Control"] = "no-store"
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            """
+            SELECT events.id AS event_id,
+                   events.title AS event_title,
+                   COALESCE(
+                       SUM(order_items.quantity * order_items.unit_price)
+                           FILTER (WHERE payments.order_id IS NOT NULL),
+                       0.00
+                   ) AS ticket_revenue
             FROM events
             LEFT JOIN ticket_types ON ticket_types.event_id = events.id
             LEFT JOIN order_items ON order_items.ticket_type_id = ticket_types.id

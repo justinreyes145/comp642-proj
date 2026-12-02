@@ -1,5 +1,7 @@
+const adminDollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+
 // Load one dashboard table and handle its empty and error states.
-async function loadAdminTable({section, path, fields, emptyMessage, label}) {
+async function loadAdminTable({section, path, fields, emptyMessage, label, formatters = {}}) {
     const status = document.querySelector(`#${section}-status`);
     try {
         const response = await fetch(path);
@@ -20,7 +22,8 @@ async function loadAdminTable({section, path, fields, emptyMessage, label}) {
         for (const entry of entries) {
             const row = rows.insertRow();
             for (const field of fields) {
-                row.insertCell().textContent = entry[field];
+                const format = formatters[field];
+                row.insertCell().textContent = format ? format(entry[field]) : entry[field];
             }
         }
         document.querySelector(`#${section}-table`).hidden = false;
@@ -44,4 +47,13 @@ loadAdminTable({
     fields: ["event_title", "tickets_sold"],
     emptyMessage: "No events have been added.",
     label: "ticket sales",
+});
+
+loadAdminTable({
+    section: "revenue-by-event",
+    path: "/admin/revenue-by-event",
+    fields: ["event_title", "ticket_revenue"],
+    emptyMessage: "No events have been added.",
+    label: "ticket revenue",
+    formatters: {ticket_revenue: adminDollars.format},
 });

@@ -24,7 +24,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL. Covers ticket-type management. (depends on item 34)
 - [x] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
 - [x] **13. Show tickets sold per event.** Sum paid ticket quantities by event and include events with zero sales. Covers Part A, SQL Query 3.
-- [ ] **14. Show revenue per event.** Calculate ticket revenue by event. Covers Part A, SQL Query 5.
+- [x] **14. Show revenue per event.** Sum paid ticket quantities at their recorded order-item prices by event, including events with zero revenue. Covers Part A, SQL Query 5.
 - [ ] **15. Show top customers.** Rank customers by the number of tickets they bought. Covers Part A, SQL Query 6.
 - [ ] **16. Filter events by sales threshold.** Show events whose ticket sales exceed a value entered by the admin. Covers Part A, SQL Query 7.
 - [ ] **17. Show monthly revenue.** Group ticket revenue by month. Covers Part A, SQL Query 8.

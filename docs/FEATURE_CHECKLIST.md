@@ -44,7 +44,7 @@ Use these eight query ideas to demonstrate Part B from the GUI through the REST 
 - [x] **22. Find events by tag.** Match a supplied value in the `tags` array.
 - [x] **23. Find events by speaker.** Use dot notation to match a speaker's name inside a nested document.
 - [x] **24. Find highly rated events.** Match events with a review at or above a supplied rating using `$gte`.
-- [ ] **25. Find concerts by genre.** Match a supplied value in the `genres` array.
+- [x] **25. Find concerts by genre.** Match a supplied value in the `genres` array.
 - [ ] **26. Find age-appropriate concerts.** Use `$lte` to compare an age restriction with the visitor's age.
 - [ ] **27. Find events by either tag or genre.** Use `$or` to combine the two filters.
 - [ ] **28. Find events by speaker organization and topic.** Use `$elemMatch` to require both conditions on the same speaker.

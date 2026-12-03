@@ -247,6 +247,47 @@ def find_highly_rated_events(
             (event_ids,),
         ).fetchall()
 
+# Filter genre (25)
+
+# Find concerts by genre
+@app.get("/events/by-genre", response_model=list[EventSummary])
+def find_events_by_genre(
+    genre: Annotated[str, Query(min_length=1, max_length=100)],
+    request: Request,
+):
+    """Find concerts matching a supplied genre."""
+
+    genre = genre.strip()
+
+    if not genre:
+        raise HTTPException(
+            status_code=422,
+            detail="Genre cannot be empty.",
+        )
+
+    event_ids = request.app.state.event_content.distinct(
+        "eventId",
+        {"genres": genre},
+    )
+
+    if not event_ids:
+        return []
+
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            EVENT_SUMMARY_SQL
+            + " WHERE events.id = ANY(%s)"
+            + " ORDER BY events.starts_at, events.id",
+            (event_ids,),
+        ).fetchall()
+
+@app.get("/genres", response_model=list[str])
+def list_genres(request: Request):
+    """Return all unique concert genres from MongoDB."""
+    genres = request.app.state.event_content.distinct("genres")
+    return sorted(genres, key=str.casefold)
+
+
 
 @app.get("/events/{event_id}", response_model=EventDetails)
 def event_details(

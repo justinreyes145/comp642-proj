@@ -131,6 +131,17 @@ async function loadSpeakerOptions() {
     }
 }
 
+// Filter genre (25)
+async function loadGenreOptions() {
+    const genres = await getJson("/genres");
+    const select = document.querySelector("#genre-filter");
+
+    select.replaceChildren(new Option("All genres", ""));
+
+    for (const genre of genres) {
+        select.add(new Option(genre, genre));
+    }
+}
 
 
 // Load venue and tag options and render matching events.
@@ -148,6 +159,9 @@ async function browseEvents() {
         loadSpeakerOptions(),
     ]);
 
+    await loadGenreOptions();
+
+    
     // Populate venue dropdown.
     const venueSelect = document.querySelector("#venue");
     venueSelect.replaceChildren(new Option("All venues", ""));
@@ -174,6 +188,7 @@ async function browseEvents() {
         const tag = tagSelect.value;
         const speaker = speakerSelect.value;
         const rating = ratingSelect.value;
+        const genre = document.querySelector("#genre-filter").value;
 
         results.replaceChildren();
         status.hidden = false;
@@ -198,6 +213,21 @@ async function browseEvents() {
                 } else {
                     matchingEvents = matchingEvents.filter(event =>
                         speakerEvents.some(match => match.id === event.id)
+                    );
+                }
+            }
+
+
+            // Search by concert genre.
+            if (genre) {
+                const url = `/events/by-genre?${new URLSearchParams({ genre })}`;
+                const genreEvents = await getJson(url);
+
+                if (matchingEvents === null) {
+                    matchingEvents = genreEvents;
+                } else {
+                    matchingEvents = matchingEvents.filter(event =>
+                        genreEvents.some(match => match.id === event.id)
                     );
                 }
             }

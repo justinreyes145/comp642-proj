@@ -288,6 +288,32 @@ def list_genres(request: Request):
     return sorted(genres, key=str.casefold)
 
 
+# Find age-appropriate concerts (26)
+@app.get("/events/age-appropriate", response_model=list[EventSummary])
+def find_age_appropriate_concerts(
+    age: Annotated[int, Query(ge=0, le=120)],
+    request: Request,
+):
+    """Find concerts whose age restriction allows the visitor's age."""
+
+    event_ids = request.app.state.event_content.distinct(
+        "eventId",
+        {"ageRestriction": {"$lte": age}},
+    )
+
+    if not event_ids:
+        return []
+
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            EVENT_SUMMARY_SQL
+            + " WHERE events.id = ANY(%s)"
+            + " ORDER BY events.starts_at, events.id",
+            (event_ids,),
+        ).fetchall()
+
+
+
 
 @app.get("/events/{event_id}", response_model=EventDetails)
 def event_details(

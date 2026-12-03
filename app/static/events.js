@@ -161,7 +161,7 @@ async function browseEvents() {
 
     await loadGenreOptions();
 
-    
+
     // Populate venue dropdown.
     const venueSelect = document.querySelector("#venue");
     venueSelect.replaceChildren(new Option("All venues", ""));
@@ -179,6 +179,8 @@ async function browseEvents() {
     const speakerSelect = document.querySelector("#speaker-filter");
     const filterForm = document.querySelector("#event-filters");
     const ratingSelect = document.querySelector("#rating-filter");
+    const ageInput = document.querySelector("#age-filter");
+    const genreSelect = document.querySelector("#genre-filter");
 
     // Apply selected filters.
     filterForm.addEventListener("submit", async (e) => {
@@ -188,7 +190,8 @@ async function browseEvents() {
         const tag = tagSelect.value;
         const speaker = speakerSelect.value;
         const rating = ratingSelect.value;
-        const genre = document.querySelector("#genre-filter").value;
+        const genre = genreSelect.value;
+        const age = ageInput.value;
 
         results.replaceChildren();
         status.hidden = false;
@@ -231,6 +234,22 @@ async function browseEvents() {
                     );
                 }
             }
+
+            
+            // Search by visitor age.
+            if (age !== "") {
+                const url = `/events/age-appropriate?${new URLSearchParams({ age })}`;
+                const ageEvents = await getJson(url);
+
+                if (matchingEvents === null) {
+                    matchingEvents = ageEvents;
+                } else {
+                    matchingEvents = matchingEvents.filter(event =>
+                        ageEvents.some(match => match.id === event.id)
+                    );
+                }
+            }
+
 
             // Search by minimum review rating.
             if (rating) {

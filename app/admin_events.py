@@ -14,7 +14,8 @@ from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
 
 from .auth import AdminUser
-from .event_content import EDITABLE_CONTENT_PROJECTION, EventContentFields
+from .event_categories import category_attributes
+from .event_content import EDITABLE_CONTENT_PROJECTION, EventContentFields, ManagedEventContent
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
 from .models import EventSummary, TicketType
 
@@ -57,7 +58,7 @@ class NewEvent(EventFields):
 class ManagedEvent(EventSummary):
     """Return the core event fields and the content managed by this editor."""
 
-    content: EventContentFields
+    content: ManagedEventContent
 
 
 class ManagedEventPage(BaseModel):
@@ -277,6 +278,13 @@ def create_event(data: NewEvent, request: Request, response: Response, _admin: A
     response.headers["Cache-Control"] = "no-store"
     pool = request.app.state.postgres
     collection = request.app.state.event_content
+    content = data.content.model_dump(exclude={"attributes"}, exclude_unset=True)
+    if data.content.attributes:
+        stored_attributes = category_attributes(request, data.category, data.content.attributes)
+        # Insert uses nested documents, while updates use individual field paths.
+        for path, value in stored_attributes.items():
+            group, category, key = path.split(".")
+            content.setdefault(group, {}).setdefault(category, {})[key] = value
     document = None
     try:
         with pool.connection() as conn, conn.transaction():
@@ -291,7 +299,7 @@ def create_event(data: NewEvent, request: Request, response: Response, _admin: A
             event = _find_event(conn, row["id"])
             document = {
                 "_id": ObjectId(), "eventId": row["id"],
-                **data.content.model_dump(exclude_unset=True), "reviews": [],
+                **content, "reviews": [],
             }
             collection.insert_one(document)
     except ForeignKeyViolation as exc:
@@ -312,12 +320,12 @@ def create_event(data: NewEvent, request: Request, response: Response, _admin: A
                 logger.exception("Could not check the commit for event %s", document["eventId"])
             else:
                 if committed is not None:
-                    return {**committed, "content": data.content}
+                    return {**committed, "content": content}
                 _discard_uncommitted_content(collection, document)
         raise HTTPException(
             status_code=503, detail="Could not confirm event creation. Refresh the event list before retrying."
         ) from exc
-    return {**event, "content": data.content}
+    return {**event, "content": content}
 
 
 @router.put("/{event_id}", response_model=EventSummary)
@@ -344,19 +352,22 @@ def save_event_details(
     return event
 
 
-@router.put("/{event_id}/content", response_model=EventContentFields)
+@router.put("/{event_id}/content", response_model=ManagedEventContent)
 def save_event_content(
     event_id: EventId, data: EventContentFields, request: Request, response: Response, _admin: AdminUser
 ):
     """Update supplied public fields and preserve every omitted content field."""
     response.headers["Cache-Control"] = "no-store"
     with request.app.state.postgres.connection() as conn:
-        if _find_event(conn, event_id) is None:
-            raise HTTPException(status_code=404, detail="Event not found.")
+        event = _find_event(conn, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    changes = data.model_dump(exclude={"attributes"}, exclude_unset=True)
+    changes.update(category_attributes(request, event["category"], data.attributes))
     try:
         content = request.app.state.event_content.find_one_and_update(
             {"eventId": event_id},
-            {"$set": data.model_dump(exclude_unset=True), "$setOnInsert": {"reviews": []}},
+            {"$set": changes, "$setOnInsert": {"reviews": []}},
             projection=EDITABLE_CONTENT_PROJECTION,
             return_document=ReturnDocument.AFTER,
             upsert=True,

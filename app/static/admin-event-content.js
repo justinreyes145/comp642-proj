@@ -1,8 +1,10 @@
 const contentForm = document.querySelector("#event-content-form");
 const fields = document.querySelector("#event-content-fields");
 const controls = new Map();
+const customControls = new Map();
 const originalRows = new WeakMap();
 const sharedFields = ["ageRestriction", "schedule"];
+let activeCategory = "";
 
 // Make stable lists from comma-separated text inputs.
 function readList(value) {
@@ -89,18 +91,41 @@ for (const [name, definition] of Object.entries(eventContentFields)) {
     fields.append(group);
 }
 
+// Build the editable fields from each stored category definition.
+export function buildCustomContentFields(definitions) {
+    for (const definition of definitions) {
+        if (!definition.fields.length) continue;
+        const group = document.createElement("fieldset");
+        group.className = "category-content-field event-editor-wide event-editor-fields";
+        group.hidden = group.disabled = true;
+        const inputs = new Map();
+        for (const field of definition.fields) {
+            const {label, input} = createField(field.key, field);
+            group.append(label);
+            inputs.set(field.key, {input, field});
+        }
+        fields.append(group);
+        customControls.set(definition.key, {group, inputs, storageKey: definition.storage_key, saved: {}});
+    }
+}
+
 // Show and enable only shared fields and fields for the current category.
 export function setContentCategory(category) {
+    activeCategory = categoryKey(category);
     const active = new Set([...sharedFields, ...categoryFieldNames(category)]);
     for (const [name, {group}] of controls) {
         group.hidden = !active.has(name);
         group.disabled = group.hidden;
     }
+    for (const [key, {group}] of customControls) {
+        group.hidden = group.disabled = key !== activeCategory;
+    }
 }
 
 // Apply stored data, or just the subset returned from a successful save.
-export function fillEventContent(content, keys = ["description", "tags", ...controls.keys()]) {
-    for (const key of keys) {
+export function fillEventContent(content, keys = null) {
+    for (const key of keys || ["description", "tags", ...controls.keys()]) {
+        if (key === "attributes") continue;
         if (key === "description" || key === "tags") {
             const value = content[key];
             contentForm.elements[key].value = Array.isArray(value) ? value.join(", ") : value ?? "";
@@ -113,6 +138,13 @@ export function fillEventContent(content, keys = ["description", "tags", ...cont
             for (const entry of value || []) addRow(rows, definition, entry);
         } else {
             input.value = Array.isArray(value) ? value.join(", ") : value ?? "";
+        }
+    }
+    for (const [category, entry] of customControls) {
+        if (keys && (!keys.includes("attributes") || category !== activeCategory)) continue;
+        entry.saved = content.categoryData?.[entry.storageKey] || {};
+        for (const [key, {input}] of entry.inputs) {
+            input.value = entry.saved[key] ?? "";
         }
     }
 }
@@ -133,6 +165,14 @@ export function readEventContent() {
             }
             return entry;
         }) : readField(input, definition);
+    }
+    const custom = customControls.get(activeCategory);
+    if (custom) {
+        content.attributes = {};
+        for (const [key, {input, field}] of custom.inputs) {
+            const value = readField(input, field);
+            if (value !== null || Object.hasOwn(custom.saved, key)) content.attributes[key] = value;
+        }
     }
     return content;
 }

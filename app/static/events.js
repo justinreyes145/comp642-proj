@@ -83,12 +83,24 @@ const filterOptionsStatus = document.querySelector("#filter-options-status");
 const clearFilters = document.querySelector("#clear-filters");
 const moreFilters = document.querySelector("#more-filters");
 const categoryFilters = document.querySelector("#category-filters");
+const customCategoryFilters = document.querySelector("#custom-category-filters");
 const extraFilters = Object.values(eventContentFields).flatMap(field => field.filters || []);
 const sharedFilterKeys = ["venue_id", "category", "tag", "rating", "age"];
 const filterKeys = [...sharedFilterKeys, ...extraFilters.map(filter => filter.name)];
 const failedOptions = new Map();
 const requestedOptions = new Map();
 let browseRequest;
+let displayedCustomDefinition;
+let categoryDefinitionsUnavailable = false;
+
+// Fetch the same category definitions the admin event editor uses.
+async function loadCategoryDefinitions() {
+    try {
+        rememberCategoryDefinitions(await getJson("/event-category-definitions"));
+    } catch {
+        categoryDefinitionsUnavailable = true;
+    }
+}
 
 // Return the applied filters, including the older venue parameter on bookmarked links.
 function appliedFilters() {
@@ -98,15 +110,12 @@ function appliedFilters() {
         const value = location.get(key) || (key === "venue_id" ? location.get("venue") : "");
         if (value) query.set(key, key === "category" ? categoryKey(value) : value);
     }
+    for (const value of location.getAll("attribute")) query.append("attribute", value);
     return query;
 }
 
 // Preserve selected values while asynchronous options load or are unavailable.
 function setFilterValue(field, value) {
-    if (field.type === "checkbox") {
-        field.checked = value === "true";
-        return;
-    }
     if (field.tagName === "SELECT" && value && ![...field.options].some(option => option.value === value)) {
         const restored = new Option(value, value);
         restored.dataset.restored = "true";
@@ -134,6 +143,7 @@ function restoreFilters(query) {
         }
     }
     updateCategoryFilters();
+    restoreAttributeFilters(query);
     if (["tag", "rating", "age"].some(key => query.has(key))) moreFilters.open = true;
     clearFilters.hidden = query.size === 0;
 }
@@ -142,6 +152,7 @@ function restoreFilters(query) {
 function buildCategoryFilters() {
     for (const filter of extraFilters) {
         const label = element("label", filter.label);
+        label.className = "account-field";
         const field = element(filter.options || filter.type === "boolean" ? "select" : "input");
         field.name = filter.name;
         if (field.tagName === "SELECT") {
@@ -150,17 +161,10 @@ function buildCategoryFilters() {
                 field.add(new Option("Yes", "true"));
                 field.add(new Option("No", "false"));
             }
-        } else if (filter.type === "checkbox") {
-            field.type = "checkbox";
-            field.value = "true";
-            label.prepend(field, " ");
         } else {
             field.maxLength = 100;
         }
-        if (filter.type !== "checkbox") {
-            label.className = "account-field";
-            label.append(field);
-        }
+        label.append(field);
         categoryFilters.append(label);
     }
 }
@@ -180,7 +184,60 @@ function updateCategoryFilters(clear = false) {
             loadFilterOptions(filter.name, filter.options, filter.label.toLowerCase(), category);
         }
     }
+    renderAttributeFilters(category);
     showFilterOptionStatus();
+}
+
+// Build a dropdown for each field defined on the selected custom category.
+function renderAttributeFilters(category) {
+    const definition = eventCategoryDefinition(category);
+    if (displayedCustomDefinition === definition) return;
+    displayedCustomDefinition = definition;
+    customCategoryFilters.replaceChildren();
+    customCategoryFilters.hidden = !definition?.fields.length;
+    for (const field of definition?.fields || []) {
+        const label = element("label", field.label);
+        label.className = "account-field";
+        const select = element("select");
+        select.dataset.attributeKey = field.key;
+        select.add(new Option("Any", ""));
+        if (field.type === "boolean") {
+            select.add(new Option("Yes", "true"));
+            select.add(new Option("No", "false"));
+        } else {
+            loadAttributeOptions(select, field.key, category);
+        }
+        label.append(select);
+        customCategoryFilters.append(label);
+    }
+}
+
+// Fill a custom text filter with choices scoped to its category.
+async function loadAttributeOptions(select, key, category) {
+    try {
+        const query = new URLSearchParams({category});
+        const values = await getJson(`/event-attribute-options/${encodeURIComponent(key)}?${query}`);
+        const chosen = select.value;
+        select.replaceChildren(select.options[0], ...values.map(value => new Option(value, value)));
+        setFilterValue(select, chosen);
+    } catch {
+        if (select.isConnected) {
+            filterOptionsStatus.textContent = "Some category filter choices could not be loaded.";
+            filterOptionsStatus.hidden = false;
+        }
+    }
+}
+
+// Restore the selected custom values from the event list's URL.
+function restoreAttributeFilters(query) {
+    const values = new Map();
+    for (const selection of query.getAll("attribute")) {
+        const split = selection.indexOf(":");
+        if (split >= 0) values.set(selection.slice(0, split), selection.slice(split + 1));
+    }
+    for (const select of customCategoryFilters.querySelectorAll("select")) {
+        setFilterValue(select, values.get(select.dataset.attributeKey) || "");
+    }
 }
 
 // Show only errors for choices that are relevant to the current form.
@@ -188,6 +245,7 @@ function showFilterOptionStatus() {
     const failed = [...failedOptions]
         .filter(([name]) => !filterForm.elements[name].disabled)
         .map(([, label]) => label);
+    if (categoryDefinitionsUnavailable) failed.push("category filters");
     filterOptionsStatus.hidden = failed.length === 0;
     filterOptionsStatus.textContent = failed.length
         ? `Could not load ${failed.join(", ")}. Other filters are still available.` : "";
@@ -266,12 +324,20 @@ function browseEvents() {
         for (const [key, value] of new FormData(filterForm)) {
             if (value.trim()) query.set(key, value.trim());
         }
+        for (const select of customCategoryFilters.querySelectorAll("select")) {
+            if (select.value) query.append("attribute", `${select.dataset.attributeKey}:${select.value}`);
+        }
         const path = query.size ? `/?${query}` : "/";
         if (path !== "/" + window.location.search) window.history.pushState(null, "", path);
         loadFromUrl();
     });
     window.addEventListener("popstate", loadFromUrl);
     loadFromUrl();
+    loadCategoryDefinitions().then(() => {
+        updateCategoryFilters();
+        const applied = appliedFilters();
+        if (applied.get("category") === filterForm.elements.category.value) restoreAttributeFilters(applied);
+    });
 }
 
 // Render the event ranking returned by the API.
@@ -404,31 +470,26 @@ function ticketOption(ticket, canBuy) {
     return item;
 }
 
-// Fetch the projected schedule on demand without refreshing event details.
-function addSchedule(event) {
+// Load the projected schedule alongside the other event sections.
+async function addSchedule(eventId) {
     const heading = element("h2", "Schedule");
-    const button = element("button", "Show schedule");
-    button.type = "button";
-    const message = element("p");
+    const message = element("p", "Loading schedule…");
     message.setAttribute("role", "status");
     const schedule = element("div");
-    results.append(heading, button, message, schedule);
-    button.addEventListener("click", async () => {
-        button.disabled = true;
-        message.textContent = "Loading schedule…";
-        try {
-            const entries = await getJson(`/events/${event.id}/schedule`);
-            if (entries.length) {
-                addTable("Event schedule", ["Time", "Activity", "Location"],
-                    entries.map(entry => [entry.time, entry.session, entry.room]), schedule);
-            }
-            button.hidden = true;
-            message.textContent = entries.length ? "" : "No schedule has been added.";
-        } catch (error) {
-            message.textContent = error.message;
-            button.disabled = false;
+    results.append(heading, message, schedule);
+    try {
+        const entries = await getJson(`/events/${eventId}/schedule`);
+        if (entries.length) {
+            addTable("Event schedule", ["Time", "Activity", "Location"],
+                entries.map(entry => [entry.time, entry.session, entry.room]), schedule);
+            message.textContent = "";
+            message.hidden = true;
+        } else {
+            message.textContent = "No schedule has been added.";
         }
-    });
+    } catch (error) {
+        message.textContent = error.message;
+    }
 }
 
 // Render reviews and add the returned review in place after submission.
@@ -522,6 +583,14 @@ function addCategoryDetails(event) {
             : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
         if (text) lines.push(element("p", `${field.label}: ${text}`));
     }
+    const definition = eventCategoryDefinition(event.category);
+    const values = content.categoryData?.[definition?.storage_key] || {};
+    for (const field of definition?.fields || []) {
+        const value = values[field.key];
+        if (value == null) continue;
+        const text = typeof value === "boolean" ? (value ? "Yes" : "No") : value;
+        lines.push(element("p", `${field.label}: ${text}`));
+    }
     if (lines.length) results.append(element("h2", `${categoryLabel(event.category)} details`), ...lines);
 }
 
@@ -534,6 +603,7 @@ async function viewEvent() {
     if (showTrending) back.textContent = "Back to trending";
     back.hidden = false;
 
+    const definitions = loadCategoryDefinitions();
     const [event, account] = await Promise.all([getJson(`/events/${encodeURIComponent(eventId)}`), accountSession]);
     const isCustomer = account?.role === "customer";
     title.textContent = event.title;
@@ -566,8 +636,9 @@ async function viewEvent() {
         results.append(prompt);
     }
 
+    await definitions;
     addCategoryDetails(event);
-    if (content.schedule?.length) addSchedule(event);
+    if (content.schedule?.length) addSchedule(event.id);
     addReviews(event, isCustomer);
     status.hidden = true;
 }

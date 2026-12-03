@@ -2,6 +2,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from .event_categories import AttributeValue
+
 ContentValue = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 ContentList = Annotated[list[ContentValue], Field(max_length=20)]
 
@@ -44,6 +46,16 @@ class EventContentFields(BaseModel):
     equipmentProvided: bool | None = None
     hostOrganization: ContentValue | None = None
     audience: ContentList = Field(default_factory=list)
+    attributes: dict[str, AttributeValue] = Field(default_factory=dict)
 
 
-EDITABLE_CONTENT_PROJECTION = {"_id": 0, **dict.fromkeys(EventContentFields.model_fields, 1)}
+class ManagedEventContent(EventContentFields):
+    """Return event values for every category previously assigned to an event."""
+
+    categoryData: dict[str, dict[str, AttributeValue]] = Field(default_factory=dict)
+
+
+EDITABLE_CONTENT_PROJECTION = {
+    "_id": 0,
+    **dict.fromkeys(ManagedEventContent.model_fields.keys() - {"attributes"}, 1),
+}

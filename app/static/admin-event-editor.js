@@ -1,5 +1,5 @@
 import {eventListQuery, requestManagedEvent, withEventListQuery} from "./admin-event-api.js";
-import {fillEventContent, readEventContent, setContentCategory} from "./admin-event-content.js";
+import {buildCustomContentFields, fillEventContent, readEventContent, setContentCategory} from "./admin-event-content.js?v=2";
 
 const listQuery = eventListQuery();
 const eventKey = window.location.pathname.split("/").filter(Boolean).at(-1);
@@ -12,6 +12,7 @@ const editorStatus = document.querySelector("#event-editor-status");
 const sectionNav = document.querySelector("#event-editor-sections");
 const sectionButtons = [...sectionNav.querySelectorAll("button")];
 const detailsForm = document.querySelector("#event-details-form");
+const categorySelect = detailsForm.elements.category;
 const contentForm = document.querySelector("#event-content-form");
 const detailsStatus = document.querySelector("#event-details-status");
 const contentStatus = document.querySelector("#event-content-status");
@@ -49,13 +50,26 @@ function showStatus(element, message) {
     element.hidden = !message;
 }
 
+// Keep a saved category selectable, including older custom categories.
+function selectSavedCategory(category) {
+    let option = [...categorySelect.options].find(choice =>
+        categoryKey(choice.value) === categoryKey(category));
+    if (!option) {
+        option = new Option();
+        categorySelect.add(option);
+    }
+    option.value = category;
+    option.textContent = categoryLabel(category);
+    option.selected = true;
+}
+
 // Convert stored times to Pacific wall time and retain the exact original instant.
 function fillEventDetails(event) {
     const parts = Object.fromEntries(pacificTime.formatToParts(new Date(event.starts_at))
         .map(({type, value}) => [type, value]));
     const time = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
     detailsForm.elements.title.value = event.title;
-    detailsForm.elements.category.value = event.category;
+    selectSavedCategory(event.category);
     setContentCategory(event.category);
     detailsForm.elements.venue_id.value = event.venue.id;
     detailsForm.elements.starts_at.value = time;
@@ -173,17 +187,21 @@ async function loadEventEditor() {
         document.title = "New event | Event Ticketing Admin";
     }
     try {
-        const [venues, event, categories] = await Promise.all([
+        const [venues, event, categories, definitions] = await Promise.all([
             requestManagedEvent("/venues"),
             isNew ? null : requestManagedEvent(eventEndpoint),
             requestManagedEvent("/event-categories").catch(() => []),
+            requestManagedEvent("/event-category-definitions"),
         ]);
         const venue = detailsForm.elements.venue_id;
         venue.add(new Option("Choose a venue", ""));
         for (const option of venues) venue.add(new Option(`${option.name}, ${option.city}`, option.id));
-        const categoryOptions = document.querySelector("#event-category-options");
-        for (const category of new Set([...categoryContent.keys(), ...categories])) {
-            categoryOptions.append(new Option(categoryLabel(category), category));
+        rememberCategoryDefinitions(definitions);
+        buildCustomContentFields(definitions);
+        const choices = new Map(categories.map(category => [categoryKey(category), categoryLabel(category)]));
+        for (const definition of definitions) choices.set(definition.key, definition.name);
+        for (const name of [...choices.values()].sort((a, b) => a.localeCompare(b))) {
+            categorySelect.add(new Option(name, name));
         }
         if (event) {
             fillEventDetails(event);
@@ -194,8 +212,9 @@ async function loadEventEditor() {
             saveDetails.hidden = false;
             saveContent.hidden = false;
         } else {
-            setContentCategory(detailsForm.elements.category.value);
-            detailsForm.elements.category.addEventListener("input", (event) => setContentCategory(event.target.value));
+            const requested = new URLSearchParams(window.location.search).get("category");
+            if (requested && choices.has(requested)) selectSavedCategory(choices.get(requested));
+            setContentCategory(categorySelect.value);
             document.querySelector("#event-content-panel").hidden = false;
             createEvent.hidden = false;
         }
@@ -272,6 +291,9 @@ async function submitEventContent(event) {
 }
 
 for (const button of sectionButtons) button.addEventListener("click", () => showEditorSection(button));
+categorySelect.addEventListener("change", () => {
+    if (isNew) setContentCategory(categorySelect.value);
+});
 addTicket.addEventListener("click", () => openTicketForm());
 cancelTicket.addEventListener("click", () => closeTicketForm(editingTicketId));
 ticketForm.addEventListener("submit", submitTicketType);

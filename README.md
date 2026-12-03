@@ -19,7 +19,7 @@ Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. Th
 
 On fresh volumes, PostgreSQL and MongoDB run the numbered initialization files in their `init` directories. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
-The `postgres-migrate` and `mongo-migrate` services apply migrations and add category fixtures before the app starts. Running `docker compose up -d --build --wait` applies the category upgrade to existing volumes and preserves existing event content, reviews, and ticket inventory. The app then creates the demo admin if the account is absent.
+The `postgres-migrate` and `mongo-migrate` services apply migrations and add category fixtures before the app starts. Running `docker compose up -d --build --wait` adds the built-in definitions to MongoDB's `event_categories` collection on existing volumes and preserves existing definitions, event content, reviews, and ticket inventory. The app then creates the demo admin if the account is absent.
 
 | Service | Local connection |
 | --- | --- |
@@ -47,7 +47,7 @@ In **Ticket types**, use **Add ticket type** or select **Edit** on an existing r
 
 ## Browse events and check the cache
 
-**Category** filters PostgreSQL's event list and shows the matching content filters. For example, choose **Sporting event** to reveal **Sport** and **Team**, or **Workshop** to reveal **Skill level** and **Equipment provided**. Shared tag, rating, and age filters are under **More filters**. A custom category still supports venue, the shared filters, tickets, and reviews.
+**Category** filters PostgreSQL's event list. The selected category's MongoDB definition controls which additional content filters Browse shows. For example, choose **Sporting event** to reveal **Sport** and **Team**, or **Workshop** to reveal **Skill level** and **Equipment provided**. Shared tag, rating, and age filters are under **More filters**.
 
 1. Select **Valley Conference Center** in the venue filter and select **Apply filters**. The list shows events `105` and `106`.
 2. Open **AI and Data Science Conference**. Check the available ticket counts, speakers, schedule, and reviews.
@@ -69,15 +69,23 @@ Sign in as a customer, open an event, and buy a ticket. Follow **View order** to
 
 ### Verify a category end to end
 
-1. As an admin, select **New event**, enter `workshop` for Category, and set **Skill level** to **Intermediate**. Set a minimum age if it applies, then use **Add schedule entry** to add an activity. Create the event and add a ticket type.
+1. As an admin, select **New event**, choose **Workshop** from Category, and set **Skill level** to **Intermediate**. Set a minimum age if it applies, then use **Add schedule entry** to add an activity. Create the event and add a ticket type.
 2. In Browse, select **Workshop** and **Intermediate**, then apply the filters. Open the event and check its workshop details and projected schedule. Go back to Browse and switch to **Sporting event**. Sport and Team should replace the workshop filters.
 3. Sign in as a customer and buy a workshop ticket to confirm the same checkout and order history work for this category.
 
+### Create and browse a custom category
+
+1. In Admin → Events, select **New category**. Enter **Film screening**, add a **Language** field of type **Text**, then add a **Captions** field of type **Yes or no**. Select **Create category**.
+2. The new event editor opens with **Film screening** selected. Fill in the core event fields, set **Language** to **English** and **Captions** to **No**, and create the event. Both custom fields are optional.
+3. In Browse, choose **Film screening**, select **English** and **No**, then apply the filters and open the event. The saved values appear in its details. The Language choices come from the values saved on events in that category.
+
+PostgreSQL stores each event's assigned category. MongoDB stores category definitions in `event_categories` and the values for custom fields in `event_content.categoryData`, grouped by each definition's `storage_key`. The existing admin can define fields while creating a category. Changes to existing category and field definitions are direct MongoDB maintenance. Changes that rename an assigned category also need to keep PostgreSQL's category labels in sync.
+
 ## Demonstrate the MongoDB queries and operations
 
-In **Browse**, select category **Concert**, genre **Jazz**, and tag **Local Artists** under **More filters**. Enable **Match either tag or genre**, then apply. The results are events `205` and `206`. Clear the filters, choose **Conference**, and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. On event `105` select **Show schedule** to request the projected time, activity, and location fields.
+In **Browse**, select category **Concert** and performer **Mission Jazz Quartet** to find event `206`. Add genre **Jazz** to require both values. The custom category walkthrough above also combines **Language** and **Captions** with `$and`. Clear the filters, choose **Conference**, and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. Open event `105` to see its schedule. The page automatically requests the projected time, activity, and location fields.
 
-The same demos run through `GET /events?category=concert&tag=Local+Artists&genre=Jazz&tag_or_genre=true`, `GET /events?category=conference&speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to apply category and venue and return the summaries. A search using only category or venue queries PostgreSQL directly.
+The seeded examples run through `GET /events?category=concert&performer=Mission+Jazz+Quartet&genre=Jazz`, `GET /events?category=conference&speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to apply category and venue and return the summaries. A search using only category or venue queries PostgreSQL directly.
 
 To show MongoDB writes, create an event from the admin **Events** page and edit its public description or tags. You can also submit a review from a customer account. For a standalone insert, update, and delete demo, open `docker compose exec mongo mongosh --quiet ticketing` and run the following block. The temporary document has a negative event ID reserved for this example, and the delete targets the document created by the block.
 

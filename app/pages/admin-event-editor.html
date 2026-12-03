@@ -6,8 +6,8 @@
     <title>Event editor | Event Ticketing Admin</title>
     <link rel="stylesheet" href="/static/styles.css?v=6">
     <script src="/static/auth.js" defer></script>
-    <script src="/static/event-categories.js?v=1" defer></script>
-    <script src="/static/admin-event-editor.js?v=3" type="module"></script>
+    <script src="/static/event-categories.js?v=3" defer></script>
+    <script src="/static/admin-event-editor.js?v=5" type="module"></script>
 </head>
 <body>
     <header class="site-header">
@@ -44,8 +44,9 @@
                             <input name="title" required maxlength="160">
                         </label>
                         <label class="account-field">Category
-                            <input name="category" list="event-category-options" required maxlength="80">
-                            <datalist id="event-category-options"></datalist>
+                            <select name="category" required>
+                                <option value="">Choose a category</option>
+                            </select>
                         </label>
                         <label class="account-field">Start date and time (Pacific)
                             <input name="starts_at" type="datetime-local" step="1" required>

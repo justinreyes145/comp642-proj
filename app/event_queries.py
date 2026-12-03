@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field, model_validator
 from pymongo.errors import PyMongoError
 
+from .event_categories import CATEGORY_MATCH_SQL, category_definition
 from .event_content import ContentValue, ScheduleEntry
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID
 from .models import EventSummary
@@ -12,7 +13,6 @@ router = APIRouter()
 Age = Annotated[int, Field(ge=0, le=120)]
 Rating = Annotated[int, Field(ge=1, le=5)]
 CategoryQuery = Annotated[ContentValue | None, Query()]
-CATEGORY_MATCH_SQL = "lower(btrim(events.category)) = lower(%s)"
 ExtraFacet = Literal["performer", "sport", "team", "skill_level", "host_organization", "audience"]
 EXTRA_FACETS = {
     "performer": "performers",
@@ -31,7 +31,6 @@ class EventFilters(BaseModel):
     category: ContentValue | None = None
     tag: ContentValue | None = None
     genre: ContentValue | None = None
-    tag_or_genre: bool = False
     speaker: ContentValue | None = None
     speaker_organization: ContentValue | None = None
     speaker_topic: ContentValue | None = None
@@ -44,6 +43,7 @@ class EventFilters(BaseModel):
     equipment_provided: bool | None = None
     host_organization: ContentValue | None = None
     audience: ContentValue | None = None
+    attribute: list[str] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="after")
     def require_speaker_pair(self):
@@ -56,13 +56,10 @@ class EventFilters(BaseModel):
 def content_criteria(filters: EventFilters) -> dict:
     """Translate content filters into a single MongoDB query."""
     criteria = {}
-    if filters.tag and filters.genre and filters.tag_or_genre:
-        criteria["$or"] = [{"tags": filters.tag}, {"genres": filters.genre}]
-    else:
-        if filters.tag:
-            criteria["tags"] = filters.tag
-        if filters.genre:
-            criteria["genres"] = filters.genre
+    if filters.tag:
+        criteria["tags"] = filters.tag
+    if filters.genre:
+        criteria["genres"] = filters.genre
     if filters.speaker_organization:
         speaker = {"organization": filters.speaker_organization, "topics": filters.speaker_topic}
         if filters.speaker:
@@ -83,12 +80,39 @@ def content_criteria(filters: EventFilters) -> dict:
     return criteria
 
 
+def attribute_criteria(request: Request, filters: EventFilters) -> dict:
+    """Translate values for the selected category's custom fields into MongoDB predicates."""
+    if not filters.attribute:
+        return {}
+    definition = category_definition(request, filters.category) if filters.category else None
+    if definition is None:
+        raise HTTPException(status_code=422, detail="Select a category for its custom filters.")
+    fields = {field.key: field for field in definition.fields}
+    criteria = {}
+    for selection in filters.attribute:
+        key, _, raw = selection.partition(":")
+        value = raw.strip()
+        path = f"categoryData.{definition.storage_key}.{key}"
+        field = fields.get(key)
+        if field is None or not value or len(value) > 100 or path in criteria:
+            raise HTTPException(status_code=422, detail="Choose one valid value for each category field.")
+        if field.type == "boolean":
+            if value not in ("true", "false"):
+                raise HTTPException(status_code=422, detail=f"Choose Yes or No for {field.label}.")
+            criteria[path] = value == "true"
+        else:
+            criteria[path] = value
+    return criteria
+
+
 def query_events(request: Request, filters: EventFilters):
     """Project matching MongoDB IDs and fetch their SQL summaries in date order."""
     conditions = []
     params = []
-    criteria = content_criteria(filters)
+    criteria = {**content_criteria(filters), **attribute_criteria(request, filters)}
     if criteria:
+        if len(criteria) > 1:
+            criteria = {"$and": [{field: value} for field, value in criteria.items()]}
         try:
             event_ids = [
                 match["eventId"] for match in request.app.state.event_content.find(
@@ -153,6 +177,15 @@ def list_event_categories(request: Request):
 def list_extra_filter_options(request: Request, facet: ExtraFacet, category: CategoryQuery = None):
     """List choices for one supported type-specific filter."""
     return list_content_values(request, EXTRA_FACETS[facet], category)
+
+
+@router.get("/event-attribute-options/{field_key}", response_model=list[str])
+def list_attribute_options(request: Request, field_key: str, category: Annotated[ContentValue, Query()]):
+    """Return choices from the selected category's events for a defined text field."""
+    definition = category_definition(request, category)
+    if definition and any(field.key == field_key and field.type == "text" for field in definition.fields):
+        return list_content_values(request, f"categoryData.{definition.storage_key}.{field_key}", category)
+    raise HTTPException(status_code=404, detail="That category filter is unavailable.")
 
 
 @router.get("/tags", response_model=list[str])

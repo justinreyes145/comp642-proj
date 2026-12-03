@@ -25,7 +25,10 @@
     <main class="container">
         <div class="admin-page-heading">
             <h1>Events</h1>
-            <a id="new-event-link" class="primary-link" href="/admin/manage-events/new">+ New event</a>
+            <div class="admin-actions">
+                <a href="/admin/manage-categories/new">New category</a>
+                <a id="new-event-link" class="primary-link" href="/admin/manage-events/new">+ New event</a>
+            </div>
         </div>
         <section class="admin-panel" aria-label="Event search">
             <form id="managed-event-search" method="get" action="/admin">

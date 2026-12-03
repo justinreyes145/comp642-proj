@@ -1,18 +1,9 @@
-const categoryContent = new Map([
-    ["concert", ["genres", "performers"]],
-    ["conference", ["speakers"]],
-    ["sporting event", ["sport", "teams"]],
-    ["workshop", ["skillLevel", "equipmentProvided"]],
-    ["university event", ["hostOrganization", "audience"]],
-    ["community event", ["hostOrganization", "audience"]],
-]);
+const eventCategoryDefinitions = new Map();
 
 const eventContentFields = {
     genres: {
-        label: "Genres", type: "list", filters: [
-            {name: "genre", label: "Concert genre", options: "/genres"},
-            {name: "tag_or_genre", label: "Match either tag or genre", type: "checkbox"},
-        ],
+        label: "Genres", type: "list",
+        filters: [{name: "genre", label: "Concert genre", options: "/genres"}],
     },
     performers: {
         label: "Performers", type: "list",
@@ -73,7 +64,17 @@ function categoryLabel(category) {
     return category ? category[0].toUpperCase() + category.slice(1) : "";
 }
 
+// Record the category-to-field mapping returned by MongoDB.
+function rememberCategoryDefinitions(definitions) {
+    for (const definition of definitions) eventCategoryDefinitions.set(definition.key, definition);
+}
+
+// Find a stored definition using the event's PostgreSQL category name.
+function eventCategoryDefinition(category) {
+    return eventCategoryDefinitions.get(categoryKey(category));
+}
+
 // Get the names of optional content fields for a category.
 function categoryFieldNames(category) {
-    return categoryContent.get(categoryKey(category)) || [];
+    return eventCategoryDefinition(category)?.content_fields || [];
 }

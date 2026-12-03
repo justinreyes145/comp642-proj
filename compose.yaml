@@ -80,7 +80,14 @@ services:
     image: mongo:8.0
     volumes:
       - ./db/mongo/migrations:/migrations:ro
-    command: ["mongosh", "mongodb://mongo:27017/ticketing", "--quiet", "--file", "/migrations/001_event_categories.js"]
+    command:
+      - mongosh
+      - mongodb://mongo:27017/ticketing
+      - --quiet
+      - --file
+      - /migrations/001_event_categories.js
+      - --file
+      - /migrations/002_category_definitions.js
     depends_on:
       mongo:
         condition: service_healthy

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>New category | Event Ticketing Admin</title>
+    <link rel="stylesheet" href="/static/styles.css?v=8">
+    <script src="/static/auth.js" defer></script>
+    <script src="/static/admin-category.js" type="module"></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/admin">Event Ticketing · Admin</a>
+            <nav aria-label="Admin navigation">
+                <a id="admin-nav" href="/admin" aria-current="page">Events</a>
+                <a href="/admin/reports">Reports</a>
+                <a href="/">Browse public events</a>
+                <a id="sign-in-nav" href="/login" hidden>Sign in</a>
+                <button id="sign-out-nav" class="nav-action" type="button" hidden>Sign out</button>
+            </nav>
+        </div>
+    </header>
+    <main class="container">
+        <a class="back-link" href="/admin">← Back to events</a>
+        <h1>New category</h1>
+        <section class="admin-panel event-editor" aria-label="Category definition">
+            <form id="category-form" class="account-form">
+                <fieldset class="event-editor-fields">
+                    <label class="account-field event-editor-wide">Category name
+                        <input name="name" maxlength="80" required>
+                    </label>
+                    <fieldset class="category-content-field event-editor-wide">
+                        <legend>Searchable fields</legend>
+                        <div id="category-field-rows"></div>
+                        <button id="add-category-field" class="button-secondary" type="button">Add field</button>
+                    </fieldset>
+                </fieldset>
+                <button type="submit">Create category</button>
+                <p id="category-form-status" role="status" hidden></p>
+            </form>
+            <template id="category-field-template">
+                <div class="category-editor-row">
+                    <label class="account-field">Field label
+                        <input name="label" maxlength="80" required>
+                    </label>
+                    <label class="account-field">Field type
+                        <select name="type">
+                            <option value="text">Text</option>
+                            <option value="boolean">Yes or no</option>
+                        </select>
+                    </label>
+                    <button class="button-secondary" type="button">Remove draft field</button>
+                </div>
+            </template>
+            <noscript>Enable JavaScript to create a category.</noscript>
+        </section>
+    </main>
+</body>
+</html>

@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from .admin import router as admin_router
 from .auth import AdminUser, CustomerUser, require_customer, require_user, router as auth_router, seed_demo_admin
+from .event_categories import router as event_categories_router
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
 from .event_queries import router as event_queries_router
 from .models import (EventDetails, PurchaseRequest, TrendingEvent,
@@ -55,7 +56,9 @@ async def lifespan(app: FastAPI):
         if demo_password := os.environ.get("DEMO_ADMIN_PASSWORD"):
             seed_demo_admin(pool, demo_password)
         app.state.postgres = pool
-        app.state.event_content = mongo.get_default_database().event_content
+        database = mongo.get_default_database()
+        app.state.event_content = database.event_content
+        app.state.event_categories = database.event_categories
         app.state.redis = redis
         yield
 
@@ -64,6 +67,7 @@ app = FastAPI(title="Event Ticketing API", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(event_categories_router)
 app.include_router(event_queries_router)
 
 
@@ -92,6 +96,11 @@ def admin_event_editor(_admin: AdminUser):
     """Serve the standalone create and edit form to administrators."""
     return FileResponse(PAGES_DIR / "admin-event-editor.html", headers={"Cache-Control": "no-store"})
 
+
+@app.get("/admin/manage-categories/new", include_in_schema=False)
+def admin_category_editor(_admin: AdminUser):
+    """Serve the form for an admin to define a new event category."""
+    return FileResponse(PAGES_DIR / "admin-category.html", headers={"Cache-Control": "no-store"})
 
 @app.get("/admin/reports", include_in_schema=False)
 def admin_reports(_admin: AdminUser):

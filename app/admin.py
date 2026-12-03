@@ -5,9 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel
 
+from .admin_events import router as events_router
 from .auth import AdminUser
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
+router.include_router(events_router)
 
 
 class InventoryRow(BaseModel):

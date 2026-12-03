@@ -19,6 +19,7 @@ from decimal import Decimal
 
 from .admin import router as admin_router
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
+from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
 from .models import (EventDetails, EventSummary, PurchaseRequest, TrendingEvent, 
                      Venue, CustomerOrder, ReviewRequest)
 
@@ -26,20 +27,7 @@ STATIC_DIR = Path(__file__).with_name("static")
 PAGES_DIR = Path(__file__).with_name("pages")
 CACHE_TTL_SECONDS = 60
 TRENDING_KEY = "events:trending"
-MAX_DATABASE_ID = 2_147_483_647
 logger = logging.getLogger(__name__)
-EVENT_SUMMARY_SQL = """
-    SELECT events.id, events.title, events.category, events.starts_at,
-           json_build_object('id', venues.id, 'name', venues.name, 'city', venues.city) AS venue
-    FROM events
-    JOIN venues ON venues.id = events.venue_id
-"""
-
-# Shared event-cache invalidation (34)
-def invalidate_event(redis: Redis, event_id: int) -> None:
-    """Clear cached event details while preserving its trending score."""
-    redis.delete(f"event:{event_id}")
-
 
 # Ticket purchase (6)
 def simulate_payment(amount, succeed=True) -> bool:
@@ -92,8 +80,22 @@ def account_page():
 
 @app.get("/admin", include_in_schema=False)
 def admin_dashboard(_admin: AdminUser):
-    """Serve the admin landing page after checking the current role."""
+    """Serve the event list to administrators."""
     return FileResponse(PAGES_DIR / "admin.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin/manage-events/new", include_in_schema=False)
+@app.get("/admin/manage-events/{event_id:int}", include_in_schema=False)
+def admin_event_editor(_admin: AdminUser):
+    """Serve the standalone create and edit form to administrators."""
+    return FileResponse(PAGES_DIR / "admin-event-editor.html", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/admin/reports", include_in_schema=False)
+def admin_reports(_admin: AdminUser):
+    """Serve the report tabs to administrators."""
+    return FileResponse(PAGES_DIR / "admin-reports.html", headers={"Cache-Control": "no-store"})
+
 
 # View orders (7)
 @app.get("/orders", include_in_schema=False)

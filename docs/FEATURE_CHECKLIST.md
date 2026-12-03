@@ -20,15 +20,14 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 ## Admin features
 
 - [x] **09. Protect the admin dashboard.** Send the demo admin to `/admin` and enforce the admin role on the server. Supports the administrator workflows in the application scenario.
-- [ ] **10. Create and edit events.** Store the title, category, start time, and venue in PostgreSQL. Link MongoDB content with `event_content.eventId = events.id` and update individual content fields to preserve the `reviews` array. Covers event management and supports Part B inserts and updates. (depends on item 34)
-- [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL. Covers ticket-type management. (depends on item 34)
+- [x] **10. Create and edit events.** Find events by title on the paged admin Events list and open the event editor. Create linked PostgreSQL and MongoDB records. Save title, category, Pacific start time, and venue separately from description and tags. Content edits preserve reviews and event-specific fields. Covers event management and supports Part B inserts and updates. (depends on item 34)
+- [ ] **11. Manage ticket types.** Create and edit an event's ticket types, prices, and capacities in PostgreSQL from the editor's Ticket types section. Covers ticket-type management. (depends on items 10 and 34)
 - [x] **12. Monitor inventory.** Show ticket capacity and remaining stock in an admin view. Reuse the inventory data from Part A, SQL Query 4. (depends on item 03)
 - [x] **13. Show tickets sold per event.** Sum paid ticket quantities by event and include events with zero sales. Covers Part A, SQL Query 3.
 - [x] **14. Show revenue per event.** Sum paid ticket quantities at their recorded order-item prices by event, including events with zero revenue. Covers Part A, SQL Query 5.
 - [x] **15. Show top customers.** Rank customers by the total ticket quantity across their paid orders. Covers Part A, SQL Query 6.
 - [x] **16. Filter events by sales threshold.** In the Tickets sold by event tab, show events whose paid ticket counts strictly exceed a number entered by the admin. Covers Part A, SQL Query 7. (depends on item 13)
 - [x] **17. Show monthly revenue.** Sum recorded ticket payments by their Pacific calendar month and show the latest month first. Covers Part A, SQL Query 8.
-- [ ] **18. Analyze event activity.** Give admins an overview of event views and sales. Covers event activity analysis in the application scenario. (depends on items 04 and 13)
 
 ## PostgreSQL design and query coverage
 

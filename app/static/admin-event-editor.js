@@ -1,0 +1,204 @@
+import {eventListQuery, requestManagedEvent, withEventListQuery} from "./admin-event-api.js";
+
+const listQuery = eventListQuery();
+const eventKey = window.location.pathname.split("/").filter(Boolean).at(-1);
+const isNew = eventKey === "new";
+const eventEndpoint = "/admin/events/" + encodeURIComponent(eventKey);
+const editor = document.querySelector("#event-editor");
+const editorTitle = document.querySelector("#event-editor-title");
+const editorStatus = document.querySelector("#event-editor-status");
+const sectionNav = document.querySelector("#event-editor-sections");
+const sectionButtons = [...sectionNav.querySelectorAll("button")];
+const detailsForm = document.querySelector("#event-details-form");
+const contentForm = document.querySelector("#event-content-form");
+const detailsStatus = document.querySelector("#event-details-status");
+const contentStatus = document.querySelector("#event-content-status");
+const createStatus = document.querySelector("#event-create-status");
+const saveDetails = document.querySelector("#save-event-details");
+const saveContent = document.querySelector("#save-event-content");
+const createEvent = document.querySelector("#create-managed-event");
+const publicLink = document.querySelector("#managed-event-link");
+const ticketStatus = document.querySelector("#event-tickets-status");
+const ticketTable = document.querySelector("#event-tickets-table");
+const ticketRows = document.querySelector("#event-ticket-rows");
+const pacificTime = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+const dollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+let savedStart = null;
+let loadingTickets = false;
+
+document.querySelector("#back-to-admin-events").href = withEventListQuery("/admin", listQuery);
+
+// Show status next to the action that produced it.
+function showStatus(element, message) {
+    element.textContent = message;
+    element.hidden = !message;
+}
+
+// Convert stored times to Pacific wall time and retain the exact original instant.
+function fillEventDetails(event) {
+    const parts = Object.fromEntries(pacificTime.formatToParts(new Date(event.starts_at))
+        .map(({type, value}) => [type, value]));
+    const time = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+    detailsForm.elements.title.value = event.title;
+    detailsForm.elements.category.value = event.category;
+    detailsForm.elements.venue_id.value = event.venue.id;
+    detailsForm.elements.starts_at.value = time;
+    savedStart = {instant: event.starts_at, input: detailsForm.elements.starts_at.value};
+    editorTitle.textContent = event.title;
+    document.title = `${event.title} | Event Ticketing Admin`;
+}
+
+// Display the editable public content separately from the event's core fields.
+function fillEventContent(content) {
+    contentForm.elements.description.value = content.description;
+    contentForm.elements.tags.value = content.tags.join(", ");
+}
+
+// Show a section without replacing drafts entered in the other sections.
+function showEditorSection(selected) {
+    for (const button of sectionButtons) {
+        const active = button === selected;
+        button.setAttribute("aria-pressed", String(active));
+        document.getElementById(button.getAttribute("aria-controls")).hidden = !active;
+    }
+    if (selected.dataset.section === "tickets") loadTicketTypes();
+}
+
+// Read current ticket inventory only when its event-specific section is opened.
+async function loadTicketTypes() {
+    if (loadingTickets) return;
+    loadingTickets = true;
+    ticketTable.hidden = true;
+    showStatus(ticketStatus, "Loading ticket types…");
+    try {
+        const tickets = await requestManagedEvent(eventEndpoint + "/ticket-types");
+        ticketRows.replaceChildren();
+        for (const ticket of tickets) {
+            const row = ticketRows.insertRow();
+            for (const value of [ticket.name, dollars.format(ticket.price), ticket.capacity, ticket.quantity_remaining]) {
+                row.insertCell().textContent = value;
+            }
+        }
+        ticketTable.hidden = tickets.length === 0;
+        showStatus(ticketStatus, tickets.length ? "" : "No ticket types have been added.");
+    } catch (error) {
+        showStatus(ticketStatus, error.message);
+    } finally {
+        loadingTickets = false;
+    }
+}
+
+// Set up the combined create form or the separate edit sections.
+async function loadEventEditor() {
+    if (isNew) {
+        editorTitle.textContent = "New event";
+        document.title = "New event | Event Ticketing Admin";
+    }
+    try {
+        const [venues, event] = await Promise.all([
+            requestManagedEvent("/venues"),
+            isNew ? null : requestManagedEvent(eventEndpoint),
+        ]);
+        const venue = detailsForm.elements.venue_id;
+        venue.add(new Option("Choose a venue", ""));
+        for (const option of venues) venue.add(new Option(`${option.name}, ${option.city}`, option.id));
+        if (event) {
+            fillEventDetails(event);
+            fillEventContent(event.content);
+            publicLink.href = `/?event=${event.id}`;
+            publicLink.hidden = false;
+            sectionNav.hidden = false;
+            saveDetails.hidden = false;
+            saveContent.hidden = false;
+        } else {
+            document.querySelector("#event-content-panel").hidden = false;
+            createEvent.hidden = false;
+        }
+        editor.hidden = false;
+        showStatus(editorStatus, "");
+    } catch (error) {
+        showStatus(editorStatus, error.message);
+    }
+}
+
+// Send trimmed description and unique, comma-separated tags to the content API.
+function readEventContent() {
+    return {
+        description: contentForm.elements.description.value.trim(),
+        tags: [...new Set(contentForm.elements.tags.value.split(",").map(tag => tag.trim()).filter(Boolean))],
+    };
+}
+
+// Disable fields belonging to the save in progress.
+function setSaveBusy(form, button, busy) {
+    form.querySelector("fieldset").disabled = busy;
+    button.disabled = busy;
+    form.setAttribute("aria-busy", String(busy));
+}
+
+// Create both records or update just the PostgreSQL event fields.
+async function submitEventDetails(event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(detailsForm));
+    data.venue_id = Number(data.venue_id);
+    if (data.starts_at === savedStart?.input) data.starts_at = savedStart.instant;
+    if (isNew) {
+        if (!contentForm.reportValidity()) return;
+        data.content = readEventContent();
+    }
+    const button = isNew ? createEvent : saveDetails;
+    const status = isNew ? createStatus : detailsStatus;
+    setSaveBusy(detailsForm, button, true);
+    if (isNew) setSaveBusy(contentForm, saveContent, true);
+    showStatus(status, isNew ? "Creating event…" : "Saving details…");
+    let navigating = false;
+    try {
+        const saved = isNew
+            ? await requestManagedEvent("/admin/events", "POST", data)
+            : await requestManagedEvent(eventEndpoint, "PUT", data);
+        if (isNew) {
+            window.location.replace(withEventListQuery(`/admin/manage-events/${saved.id}`, listQuery));
+            navigating = true;
+        } else {
+            fillEventDetails(saved);
+            showStatus(status, "Event details saved.");
+        }
+    } catch (error) {
+        showStatus(status, error.message);
+    } finally {
+        if (!navigating) {
+            setSaveBusy(detailsForm, button, false);
+            if (isNew) setSaveBusy(contentForm, saveContent, false);
+        }
+    }
+}
+
+// Save the MongoDB fields without changing the draft in Event details.
+async function submitEventContent(event) {
+    event.preventDefault();
+    if (isNew) {
+        detailsForm.requestSubmit();
+        return;
+    }
+    const data = readEventContent();
+    setSaveBusy(contentForm, saveContent, true);
+    showStatus(contentStatus, "Saving public content…");
+    try {
+        const saved = await requestManagedEvent(eventEndpoint + "/content", "PUT", data);
+        fillEventContent(saved);
+        showStatus(contentStatus, "Public content saved.");
+    } catch (error) {
+        showStatus(contentStatus, error.message);
+    } finally {
+        setSaveBusy(contentForm, saveContent, false);
+    }
+}
+
+for (const button of sectionButtons) button.addEventListener("click", () => showEditorSection(button));
+detailsForm.addEventListener("submit", submitEventDetails);
+contentForm.addEventListener("submit", submitEventContent);
+loadEventEditor();

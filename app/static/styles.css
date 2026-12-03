@@ -78,7 +78,7 @@ p { margin: .5rem 0 1rem; }
 
 .event-panel { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.5rem); border: 4px solid var(--primary); }
 
-input, select, button {
+input, select, textarea, button {
     max-width: 100%;
     min-height: 2.5rem;
     padding: .4rem .65rem;
@@ -89,9 +89,18 @@ input, select, button {
     font: inherit;
 }
 
-button { border-color: var(--primary); background: var(--primary); color: var(--paper); cursor: pointer; }
+button, .primary-link { border-color: var(--primary); background: var(--primary); color: var(--paper); cursor: pointer; }
 
-button:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+button:hover, .primary-link:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+
+.primary-link {
+    display: inline-block;
+    padding: .4rem .65rem;
+    border: 1px solid var(--primary);
+    border-radius: .15rem;
+    font-weight: 650;
+    text-decoration: none;
+}
 
 button:disabled { opacity: .65; cursor: wait; }
 
@@ -102,7 +111,7 @@ nav .nav-action, nav .nav-action:hover {
     color: var(--primary);
 }
 
-.admin-report-tabs {
+.admin-report-tabs, .admin-sections {
     display: flex;
     flex-wrap: wrap;
     gap: .35rem;
@@ -111,7 +120,7 @@ nav .nav-action, nav .nav-action:hover {
     border-bottom: 1px solid var(--line);
 }
 
-.admin-report-tabs button {
+.admin-report-tabs button, .admin-sections button {
     padding-inline: .85rem;
     border-color: var(--line);
     background: var(--paper);
@@ -120,18 +129,45 @@ nav .nav-action, nav .nav-action:hover {
     text-align: left;
 }
 
-.admin-report-tabs button:hover {
+.admin-report-tabs button:hover, .admin-sections button:hover {
     border-color: var(--primary);
     color: var(--primary);
 }
 
-.admin-report-tabs button[aria-selected="true"] {
+.admin-report-tabs button[aria-selected="true"], .admin-sections button[aria-pressed="true"] {
     border-color: var(--primary);
     background: var(--primary);
     color: var(--paper);
 }
 
-.event-panel[role="tabpanel"] > h2 { margin-top: 0; }
+.admin-page-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-bottom: 1.25rem;
+}
+
+.admin-page-heading h1, .admin-panel h2 { margin-top: 0; }
+
+.admin-page-heading h1 { margin-bottom: 0; }
+
+.admin-panel { min-width: 0; padding: 1rem; border: 1px solid var(--line); }
+
+.admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+
+#managed-event-search label { display: block; margin-bottom: .25rem; font-weight: 650; }
+
+#event-name { width: min(24rem, 100%); }
+
+#event-results-status { color: var(--muted); }
+
+#event-pagination { margin-top: .75rem; }
+
+.event-list-mobile { display: none; }
+
+#event-rows strong { overflow-wrap: anywhere; }
 
 .sales-filter {
     display: flex;
@@ -156,6 +192,22 @@ nav .nav-action, nav .nav-action:hover {
 .account-form input { width: 100%; }
 
 .account-form button { justify-self: start; }
+
+.event-editor { max-width: 46rem; margin-bottom: 1rem; }
+
+.event-editor-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .75rem 1rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.event-editor-wide { grid-column: 1 / -1; }
+
+.event-editor textarea { width: 100%; resize: vertical; }
 
 .account-status { color: var(--muted); }
 
@@ -190,4 +242,7 @@ td a { font-weight: 650; text-underline-offset: .15em; }
 @media (max-width: 36rem) {
     main { padding-top: 1.4rem; }
     th, td { padding: .6rem; }
+    .event-list-desktop { display: none; }
+    .event-list-mobile { display: block; margin-top: .25rem; color: var(--muted); }
+    .event-editor-fields { grid-template-columns: minmax(0, 1fr); }
 }

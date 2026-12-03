@@ -19,7 +19,7 @@ Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. Th
 
 On a fresh start, PostgreSQL and MongoDB apply the numbered migration files in their `init` directories in order. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
-The `postgres-migrate` service applies the account migration to fresh and existing PostgreSQL volumes before the app starts. The app then creates the demo admin if the account is absent.
+The `postgres-migrate` service applies the account and event title search migrations to fresh and existing PostgreSQL volumes before the app starts. The app then creates the demo admin if the account is absent.
 
 | Service | Local connection |
 | --- | --- |
@@ -33,11 +33,13 @@ If a database port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT`
 
 1. Open **Sign in → Create a customer account**. Register with a new email address and a password of at least eight characters. After signing in, you return to **Browse**.
 2. While signed in as a customer, open `/admin` to see the `403` response.
-3. Sign out and use the same form with `admin@example.test` and `TicketingAdmin2026!`. This local demo account opens the **Admin dashboard**.
+3. Sign out and use the same form with `admin@example.test` and `TicketingAdmin2026!`. This local demo account opens **Events** in the admin dashboard.
 
 PostgreSQL stores the role and an Argon2 password hash. The browser receives an HTTP-only session cookie, and Redis sessions expire after eight hours. Historical seed users still appear in the order and review data. Register a new account to try the customer flow.
 
 The account API is under `/auth`. Future customer routes can use `CurrentUser` from `app.auth` to get the signed-in account. Admin page and API routes can depend on `AdminUser`, which checks the role in PostgreSQL and returns `403` for signed-in customers.
+
+On **Events**, search by any part of an event name or browse 20 events at a time. Select **Edit** to open an event's details, public content, and ticket inventory. **Back to events** restores the search and page. **Reports** opens the separate SQL report tabs.
 
 ## Browse events and check the cache
 

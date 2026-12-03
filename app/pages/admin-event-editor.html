@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Event editor | Event Ticketing Admin</title>
+    <link rel="stylesheet" href="/static/styles.css?v=3">
+    <script src="/static/auth.js" defer></script>
+    <script src="/static/admin-event-editor.js?v=1" type="module"></script>
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <a class="site-name" href="/admin">Event Ticketing · Admin</a>
+            <nav aria-label="Admin navigation">
+                <a id="admin-nav" href="/admin" aria-current="page">Events</a>
+                <a href="/admin/reports">Reports</a>
+                <a href="/">Browse public events</a>
+                <a id="sign-in-nav" href="/login" hidden>Sign in</a>
+                <button id="sign-out-nav" class="nav-action" type="button" hidden>Sign out</button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <a id="back-to-admin-events" class="back-link" href="/admin">← Back to events</a>
+        <div class="admin-page-heading">
+            <h1 id="event-editor-title">Event editor</h1>
+            <a id="managed-event-link" hidden>View public event</a>
+        </div>
+        <p id="event-editor-status" role="status">Loading editor…</p>
+        <div id="event-editor" hidden>
+            <nav id="event-editor-sections" class="admin-sections" aria-label="Event editor sections" hidden>
+                <button type="button" aria-controls="event-details-panel" data-section="details" aria-pressed="true">Details</button>
+                <button type="button" aria-controls="event-content-panel" data-section="content" aria-pressed="false">Public content</button>
+                <button type="button" aria-controls="event-tickets-panel" data-section="tickets" aria-pressed="false">Ticket types</button>
+            </nav>
+            <section class="admin-panel event-editor" id="event-details-panel" aria-labelledby="event-details-heading">
+                <h2 id="event-details-heading">Event details</h2>
+                <form id="event-details-form" class="account-form">
+                    <fieldset class="event-editor-fields">
+                        <label class="account-field event-editor-wide">Event title
+                            <input name="title" required maxlength="160">
+                        </label>
+                        <label class="account-field">Category
+                            <input name="category" required maxlength="80">
+                        </label>
+                        <label class="account-field">Start date and time (Pacific)
+                            <input name="starts_at" type="datetime-local" step="1" required>
+                        </label>
+                        <label class="account-field">Venue
+                            <select name="venue_id" required></select>
+                        </label>
+                    </fieldset>
+                    <button id="save-event-details" type="submit" hidden>Save details</button>
+                </form>
+                <p id="event-details-status" role="status" hidden></p>
+            </section>
+            <section class="admin-panel event-editor" id="event-content-panel" aria-labelledby="event-content-heading" hidden>
+                <h2 id="event-content-heading">Public content</h2>
+                <form id="event-content-form" class="account-form">
+                    <fieldset class="event-editor-fields">
+                        <label class="account-field event-editor-wide">Description
+                            <textarea name="description" rows="4" maxlength="4000"></textarea>
+                        </label>
+                        <label class="account-field event-editor-wide">Tags (comma separated)
+                            <input name="tags" maxlength="2020">
+                        </label>
+                    </fieldset>
+                    <button id="save-event-content" type="submit" hidden>Save public content</button>
+                </form>
+                <p id="event-content-status" role="status" hidden></p>
+            </section>
+            <section class="admin-panel" id="event-tickets-panel" aria-label="Ticket types" hidden>
+                <p id="event-tickets-status" role="status"></p>
+                <div id="event-tickets-table" class="table-wrap" hidden>
+                    <table aria-label="Ticket types for this event">
+                        <thead>
+                            <tr>
+                                <th scope="col">Ticket type</th>
+                                <th scope="col">Price</th>
+                                <th scope="col">Capacity</th>
+                                <th scope="col">Remaining</th>
+                            </tr>
+                        </thead>
+                        <tbody id="event-ticket-rows"></tbody>
+                    </table>
+                </div>
+            </section>
+            <button id="create-managed-event" type="submit" form="event-details-form" hidden>Create event</button>
+            <p id="event-create-status" role="status" hidden></p>
+        </div>
+        <noscript>Enable JavaScript to edit events.</noscript>
+    </main>
+</body>
+</html>

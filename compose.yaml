@@ -47,7 +47,14 @@ services:
       PGPASSWORD: ticketing_dev
     volumes:
       - ./db/postgres/migrations:/migrations:ro
-    command: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/migrations/001_accounts.sql"]
+    command:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -f
+      - /migrations/001_accounts.sql
+      - -f
+      - /migrations/002_event_title_search.sql
     depends_on:
       postgres:
         condition: service_healthy

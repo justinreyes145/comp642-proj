@@ -11,6 +11,7 @@ function selectAdminTab(selectedTab) {
         tab.tabIndex = selected ? 0 : -1;
         document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
     }
+    loadSelectedReport(selectedTab.id);
 }
 
 adminTabs.forEach((tab, index) => {
@@ -77,65 +78,75 @@ async function loadAdminTable({section, path, fields, emptyMessage, label, forma
     }
 }
 
-loadAdminTable({
-    section: "inventory",
-    path: "/admin/inventory",
-    fields: ["event_title", "ticket_type", "capacity", "quantity_remaining"],
-    emptyMessage: "No ticket types have been added.",
-    label: "ticket inventory",
-});
+const reportOptions = {
+    "inventory-tab": {
+        section: "inventory",
+        path: "/admin/inventory",
+        fields: ["event_title", "ticket_type", "capacity", "quantity_remaining"],
+        emptyMessage: "No ticket types have been added.",
+        label: "ticket inventory",
+    },
+    "revenue-by-event-tab": {
+        section: "revenue-by-event",
+        path: "/admin/revenue-by-event",
+        fields: ["event_title", "ticket_revenue"],
+        emptyMessage: "No events have been added.",
+        label: "ticket revenue",
+        formatters: {ticket_revenue: adminDollars.format},
+    },
+    "monthly-revenue-tab": {
+        section: "monthly-revenue",
+        path: "/admin/monthly-revenue",
+        fields: ["month", "ticket_revenue"],
+        emptyMessage: "No ticket payments have been recorded.",
+        label: "monthly revenue",
+        formatters: {
+            month: (month) => adminMonth.format(new Date(month)),
+            ticket_revenue: adminDollars.format,
+        },
+    },
+    "top-customers-tab": {
+        section: "top-customers",
+        path: "/admin/top-customers",
+        fields: ["customer_name", "customer_email", "tickets_purchased"],
+        emptyMessage: "No customers have purchased tickets yet.",
+        label: "top customers",
+    },
+};
 
 const salesFilter = document.querySelector("#sales-filter");
 const salesThreshold = document.querySelector("#sales-threshold");
-let salesRequest;
+let appliedThreshold = "";
+let reportRequest;
 
-// Load the latest sales filter and cancel any older request for the same table.
-function loadEventSales(threshold = "") {
-    salesRequest?.abort();
-    salesRequest = new AbortController();
-    const params = threshold ? `?${new URLSearchParams({threshold})}` : "";
-    loadAdminTable({
-        section: "sales-by-event",
-        path: `/admin/sales-by-event${params}`,
-        fields: ["event_title", "tickets_sold"],
-        emptyMessage: threshold ? `No events sold more than ${threshold} tickets.` : "No events have been added.",
-        label: "ticket sales",
-        signal: salesRequest.signal,
-    });
+// Fetch only the active report and cancel any request it replaces.
+function loadSelectedReport(tabId) {
+    reportRequest?.abort();
+    reportRequest = new AbortController();
+    const signal = reportRequest.signal;
+    if (tabId === "sales-by-event-tab") {
+        const params = appliedThreshold ? `?${new URLSearchParams({threshold: appliedThreshold})}` : "";
+        loadAdminTable({
+            section: "sales-by-event",
+            path: `/admin/sales-by-event${params}`,
+            fields: ["event_title", "tickets_sold"],
+            emptyMessage: appliedThreshold ? `No events sold more than ${appliedThreshold} tickets.` : "No events have been added.",
+            label: "ticket sales",
+            signal,
+        });
+        return;
+    }
+    loadAdminTable({...reportOptions[tabId], signal});
 }
 
 salesFilter.addEventListener("submit", (event) => {
     event.preventDefault();
-    loadEventSales(salesThreshold.value);
+    appliedThreshold = salesThreshold.value;
+    loadSelectedReport("sales-by-event-tab");
 });
-salesFilter.addEventListener("reset", () => loadEventSales());
-loadEventSales();
-
-loadAdminTable({
-    section: "revenue-by-event",
-    path: "/admin/revenue-by-event",
-    fields: ["event_title", "ticket_revenue"],
-    emptyMessage: "No events have been added.",
-    label: "ticket revenue",
-    formatters: {ticket_revenue: adminDollars.format},
+salesFilter.addEventListener("reset", () => {
+    appliedThreshold = "";
+    loadSelectedReport("sales-by-event-tab");
 });
 
-loadAdminTable({
-    section: "monthly-revenue",
-    path: "/admin/monthly-revenue",
-    fields: ["month", "ticket_revenue"],
-    emptyMessage: "No ticket payments have been recorded.",
-    label: "monthly revenue",
-    formatters: {
-        month: (month) => adminMonth.format(new Date(month)),
-        ticket_revenue: adminDollars.format,
-    },
-});
-
-loadAdminTable({
-    section: "top-customers",
-    path: "/admin/top-customers",
-    fields: ["customer_name", "customer_email", "tickets_purchased"],
-    emptyMessage: "No customers have purchased tickets yet.",
-    label: "top customers",
-});
+loadSelectedReport("inventory-tab");

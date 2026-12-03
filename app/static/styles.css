@@ -104,6 +104,11 @@ button:hover, .primary-link:hover { border-color: var(--primary-hover); backgrou
 
 button:disabled { opacity: .65; cursor: wait; }
 
+.button-secondary, .button-secondary:hover {
+    background: var(--paper);
+    color: var(--primary);
+}
+
 nav .nav-action, nav .nav-action:hover {
     padding-inline: .25rem;
     border-color: transparent;

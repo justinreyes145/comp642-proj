@@ -41,6 +41,8 @@ The account API is under `/auth`. Future customer routes can use `CurrentUser` f
 
 On **Events**, search by any part of an event name or browse 20 events at a time. Select **Edit** to open an event's details, public content, and ticket inventory. **Back to events** restores the search and page. **Reports** opens the separate SQL report tabs.
 
+In **Ticket types**, use **Add ticket type** or select **Edit** on an existing row. Capacity includes tickets already sold. For example, if 2 tickets have sold, setting capacity to 5 leaves 3 available. Existing orders keep their recorded unit prices.
+
 ## Browse events and check the cache
 
 1. Select **Valley Conference Center** in the venue filter and select **Filter**. The list shows events `105` and `106`.

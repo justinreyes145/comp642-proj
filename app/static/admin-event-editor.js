@@ -4,6 +4,7 @@ const listQuery = eventListQuery();
 const eventKey = window.location.pathname.split("/").filter(Boolean).at(-1);
 const isNew = eventKey === "new";
 const eventEndpoint = "/admin/events/" + encodeURIComponent(eventKey);
+const ticketEndpoint = eventEndpoint + "/ticket-types";
 const editor = document.querySelector("#event-editor");
 const editorTitle = document.querySelector("#event-editor-title");
 const editorStatus = document.querySelector("#event-editor-status");
@@ -21,6 +22,13 @@ const publicLink = document.querySelector("#managed-event-link");
 const ticketStatus = document.querySelector("#event-tickets-status");
 const ticketTable = document.querySelector("#event-tickets-table");
 const ticketRows = document.querySelector("#event-ticket-rows");
+const addTicket = document.querySelector("#add-ticket-type");
+const ticketForm = document.querySelector("#ticket-type-form");
+const ticketFormTitle = document.querySelector("#ticket-type-form-title");
+const ticketFormStatus = document.querySelector("#ticket-type-form-status");
+const ticketCapacityHint = document.querySelector("#ticket-capacity-hint");
+const saveTicket = document.querySelector("#save-ticket-type");
+const cancelTicket = document.querySelector("#cancel-ticket-type");
 const pacificTime = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     year: "numeric", month: "2-digit", day: "2-digit",
@@ -29,6 +37,8 @@ const pacificTime = new Intl.DateTimeFormat("en-US", {
 const dollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
 let savedStart = null;
 let loadingTickets = false;
+let ticketTypes = [];
+let editingTicketId = null;
 
 document.querySelector("#back-to-admin-events").href = withEventListQuery("/admin", listQuery);
 
@@ -68,27 +78,95 @@ function showEditorSection(selected) {
     if (selected.dataset.section === "tickets") loadTicketTypes();
 }
 
-// Read current ticket inventory only when its event-specific section is opened.
+// Show the event's current ticket rows and provide one edit action per type.
+function renderTicketTypes() {
+    ticketRows.replaceChildren();
+    for (const ticket of ticketTypes) {
+        const row = ticketRows.insertRow();
+        for (const value of [ticket.name, dollars.format(ticket.price), ticket.capacity, ticket.quantity_remaining]) {
+            row.insertCell().textContent = value;
+        }
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "button-secondary";
+        edit.textContent = "Edit";
+        edit.dataset.ticketId = ticket.id;
+        edit.setAttribute("aria-label", `Edit ticket type ${ticket.name}`);
+        edit.addEventListener("click", () => openTicketForm(ticket));
+        row.insertCell().append(edit);
+    }
+    ticketTable.hidden = ticketTypes.length === 0;
+}
+
+// Read current inventory when Ticket types is opened, preserving any open draft.
 async function loadTicketTypes() {
-    if (loadingTickets) return;
+    if (loadingTickets || !ticketForm.hidden) return;
     loadingTickets = true;
+    addTicket.disabled = true;
     ticketTable.hidden = true;
     showStatus(ticketStatus, "Loading ticket types…");
     try {
-        const tickets = await requestManagedEvent(eventEndpoint + "/ticket-types");
-        ticketRows.replaceChildren();
-        for (const ticket of tickets) {
-            const row = ticketRows.insertRow();
-            for (const value of [ticket.name, dollars.format(ticket.price), ticket.capacity, ticket.quantity_remaining]) {
-                row.insertCell().textContent = value;
-            }
-        }
-        ticketTable.hidden = tickets.length === 0;
-        showStatus(ticketStatus, tickets.length ? "" : "No ticket types have been added.");
+        ticketTypes = await requestManagedEvent(ticketEndpoint);
+        renderTicketTypes();
+        addTicket.disabled = false;
+        showStatus(ticketStatus, ticketTypes.length ? "" : "No ticket types have been added.");
     } catch (error) {
         showStatus(ticketStatus, error.message);
     } finally {
         loadingTickets = false;
+    }
+}
+
+// Fill a single add/edit form and show the recorded number already sold.
+function openTicketForm(ticket = null) {
+    editingTicketId = ticket?.id ?? null;
+    ticketFormTitle.textContent = ticket ? "Edit ticket type" : "Add ticket type";
+    ticketForm.elements.name.value = ticket?.name ?? "";
+    ticketForm.elements.price.value = ticket?.price ?? "";
+    ticketForm.elements.capacity.value = ticket?.capacity ?? "";
+    const sold = ticket ? ticket.capacity - ticket.quantity_remaining : 0;
+    showStatus(ticketCapacityHint, ticket ? `Already sold: ${sold}. Capacity must be at least ${sold}.` : "");
+    showStatus(ticketFormStatus, "");
+    ticketForm.hidden = false;
+    addTicket.disabled = true;
+    for (const button of ticketRows.querySelectorAll("button")) button.disabled = true;
+    ticketForm.elements.name.focus();
+}
+
+// Close the form and return focus to the edited ticket or the Add button.
+function closeTicketForm(ticketId) {
+    ticketForm.hidden = true;
+    editingTicketId = null;
+    addTicket.disabled = false;
+    for (const button of ticketRows.querySelectorAll("button")) button.disabled = false;
+    const target = ticketRows.querySelector(`button[data-ticket-id="${ticketId}"]`) || addTicket;
+    target.focus();
+}
+
+// Update the table with the stock returned by the committed write.
+async function submitTicketType(event) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(ticketForm));
+    data.capacity = Number(data.capacity);
+    const ticketId = editingTicketId;
+    setSaveBusy(ticketForm, saveTicket, true);
+    cancelTicket.disabled = true;
+    showStatus(ticketFormStatus, "Saving ticket type…");
+    try {
+        const saved = ticketId === null
+            ? await requestManagedEvent(ticketEndpoint, "POST", data)
+            : await requestManagedEvent(`${ticketEndpoint}/${ticketId}`, "PUT", data);
+        ticketTypes = ticketTypes.filter(ticket => ticket.id !== saved.id);
+        ticketTypes.push(saved);
+        ticketTypes.sort((a, b) => Number(a.price) - Number(b.price) || a.id - b.id);
+        renderTicketTypes();
+        closeTicketForm(saved.id);
+        showStatus(ticketStatus, ticketId === null ? "Ticket type added." : "Ticket type saved.");
+    } catch (error) {
+        showStatus(ticketFormStatus, error.message);
+    } finally {
+        setSaveBusy(ticketForm, saveTicket, false);
+        cancelTicket.disabled = false;
     }
 }
 
@@ -199,6 +277,9 @@ async function submitEventContent(event) {
 }
 
 for (const button of sectionButtons) button.addEventListener("click", () => showEditorSection(button));
+addTicket.addEventListener("click", () => openTicketForm());
+cancelTicket.addEventListener("click", () => closeTicketForm(editingTicketId));
+ticketForm.addEventListener("submit", submitTicketType);
 detailsForm.addEventListener("submit", submitEventDetails);
 contentForm.addEventListener("submit", submitEventContent);
 loadEventEditor();

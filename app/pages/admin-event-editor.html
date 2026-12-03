@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Event editor | Event Ticketing Admin</title>
-    <link rel="stylesheet" href="/static/styles.css?v=3">
+    <link rel="stylesheet" href="/static/styles.css?v=4">
     <script src="/static/auth.js" defer></script>
-    <script src="/static/admin-event-editor.js?v=1" type="module"></script>
+    <script src="/static/admin-event-editor.js?v=2" type="module"></script>
 </head>
 <body>
     <header class="site-header">
@@ -71,8 +71,32 @@
                 </form>
                 <p id="event-content-status" role="status" hidden></p>
             </section>
-            <section class="admin-panel" id="event-tickets-panel" aria-label="Ticket types" hidden>
+            <section class="admin-panel" id="event-tickets-panel" aria-labelledby="event-tickets-heading" hidden>
+                <div class="admin-page-heading">
+                    <h2 id="event-tickets-heading">Ticket types</h2>
+                    <button id="add-ticket-type" type="button" disabled>Add ticket type</button>
+                </div>
                 <p id="event-tickets-status" role="status"></p>
+                <form id="ticket-type-form" class="account-form event-editor" aria-labelledby="ticket-type-form-title" hidden>
+                    <h3 id="ticket-type-form-title">Add ticket type</h3>
+                    <fieldset class="event-editor-fields">
+                        <label class="account-field event-editor-wide">Ticket type name
+                            <input name="name" required maxlength="160">
+                        </label>
+                        <label class="account-field">Price (USD)
+                            <input name="price" type="number" required min="0" max="99999999.99" step="0.01">
+                        </label>
+                        <label class="account-field">Capacity
+                            <input name="capacity" type="number" required min="0" max="2147483647" step="1" aria-describedby="ticket-capacity-hint">
+                        </label>
+                        <p id="ticket-capacity-hint" class="account-status event-editor-wide" hidden></p>
+                    </fieldset>
+                    <div class="admin-actions">
+                        <button id="save-ticket-type" type="submit">Save ticket type</button>
+                        <button id="cancel-ticket-type" class="button-secondary" type="button">Cancel</button>
+                    </div>
+                    <p id="ticket-type-form-status" role="status" hidden></p>
+                </form>
                 <div id="event-tickets-table" class="table-wrap" hidden>
                     <table aria-label="Ticket types for this event">
                         <thead>
@@ -81,6 +105,7 @@
                                 <th scope="col">Price</th>
                                 <th scope="col">Capacity</th>
                                 <th scope="col">Remaining</th>
+                                <th scope="col">Action</th>
                             </tr>
                         </thead>
                         <tbody id="event-ticket-rows"></tbody>

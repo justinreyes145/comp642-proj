@@ -1,12 +1,13 @@
 import logging
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from psycopg import Error as PostgresError
-from psycopg.errors import ForeignKeyViolation
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 PACIFIC = ZoneInfo("America/Los_Angeles")
 EVENT_PAGE_SIZE = 20
 EventId = Annotated[int, Path(ge=1, le=MAX_DATABASE_ID)]
+TicketTypeId = Annotated[int, Path(ge=1, le=MAX_DATABASE_ID)]
 EventTag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -78,6 +80,16 @@ class ManagedTicketType(TicketType):
     """Show the event's ticket limits alongside its current availability."""
 
     capacity: int
+
+
+class TicketTypeFields(BaseModel):
+    """Validate ticket names, prices, and seat limits for PostgreSQL."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=160)
+    price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
+    capacity: int = Field(ge=0, le=MAX_DATABASE_ID)
 
 
 def _find_event(conn, event_id: int):
@@ -177,6 +189,77 @@ def list_managed_ticket_types(event_id: EventId, request: Request, response: Res
             """,
             (event_id,),
         ).fetchall()
+
+
+@router.post("/{event_id}/ticket-types", status_code=201, response_model=ManagedTicketType)
+def create_ticket_type(
+    event_id: EventId, data: TicketTypeFields, request: Request, response: Response, _admin: AdminUser
+):
+    """Add a ticket type with its full capacity available."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with request.app.state.postgres.connection() as conn, conn.transaction():
+            ticket = conn.execute(
+                """
+                INSERT INTO ticket_types (event_id, name, price, capacity, quantity_remaining)
+                VALUES (%s, %s, %s, %s, %s)
+                RETURNING id, name, price, capacity, quantity_remaining
+                """,
+                (event_id, data.name, data.price, data.capacity, data.capacity),
+            ).fetchone()
+    except ForeignKeyViolation as exc:
+        raise HTTPException(status_code=404, detail="Event not found.") from exc
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name != "ticket_types_event_id_name_key":
+            raise
+        raise HTTPException(status_code=409, detail="This event already has a ticket type with that name.") from exc
+    _invalidate_saved_event(request, event_id)
+    return ticket
+
+
+@router.put("/{event_id}/ticket-types/{ticket_type_id}", response_model=ManagedTicketType)
+def save_ticket_type(
+    event_id: EventId,
+    ticket_type_id: TicketTypeId,
+    data: TicketTypeFields,
+    request: Request,
+    response: Response,
+    _admin: AdminUser,
+):
+    """Update price and capacity while preserving the number of tickets sold."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with request.app.state.postgres.connection() as conn, conn.transaction():
+            # Checkout locks the same row before selling tickets.
+            current = conn.execute(
+                """
+                SELECT capacity, quantity_remaining
+                FROM ticket_types
+                WHERE event_id = %s AND id = %s
+                FOR UPDATE
+                """,
+                (event_id, ticket_type_id),
+            ).fetchone()
+            if current is None:
+                raise HTTPException(status_code=404, detail="Ticket type not found for this event.")
+            sold = current["capacity"] - current["quantity_remaining"]
+            if data.capacity < sold:
+                raise HTTPException(status_code=409, detail=f"Capacity must be at least {sold}, the number already sold.")
+            ticket = conn.execute(
+                """
+                UPDATE ticket_types
+                SET name = %s, price = %s, capacity = %s, quantity_remaining = %s
+                WHERE id = %s
+                RETURNING id, name, price, capacity, quantity_remaining
+                """,
+                (data.name, data.price, data.capacity, data.capacity - sold, ticket_type_id),
+            ).fetchone()
+    except UniqueViolation as exc:
+        if exc.diag.constraint_name != "ticket_types_event_id_name_key":
+            raise
+        raise HTTPException(status_code=409, detail="This event already has a ticket type with that name.") from exc
+    _invalidate_saved_event(request, event_id)
+    return ticket
 
 
 @router.get("/{event_id}", response_model=ManagedEvent)

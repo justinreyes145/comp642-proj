@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -18,7 +18,7 @@ from redis.exceptions import RedisError
 from decimal import Decimal
 
 from .admin import router as admin_router
-from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
+from .auth import AdminUser, CustomerUser, require_customer, require_user, router as auth_router, seed_demo_admin
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
 from .event_queries import router as event_queries_router
 from .models import (EventDetails, PurchaseRequest, TrendingEvent,
@@ -101,8 +101,18 @@ def admin_reports(_admin: AdminUser):
 
 # View orders (7)
 @app.get("/orders", include_in_schema=False)
-def orders_page(_customer: CustomerUser):
-    """Serve the signed-in customer's order history page."""
+def orders_page(request: Request):
+    """Show customer order history or send a guest to sign in first."""
+    try:
+        require_customer(require_user(request))
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        return RedirectResponse(
+            "/login?next=%2Forders",
+            status_code=303,
+            headers={"Cache-Control": "no-store"},
+        )
     return FileResponse(
         PAGES_DIR / "orders.html",
         headers={"Cache-Control": "no-store"},

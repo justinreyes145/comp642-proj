@@ -35,6 +35,8 @@ If a database port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT`
 2. While signed in as a customer, open `/admin` to see the `403` response.
 3. Sign out and use the same form with `admin@example.test` and `TicketingAdmin2026!`. This local demo account opens **Events** in the admin dashboard.
 
+Opening **My Orders** while signed out takes you to sign-in. Signing in as a customer then opens your order history.
+
 PostgreSQL stores the role and an Argon2 password hash. The browser receives an HTTP-only session cookie, and Redis sessions expire after eight hours. Historical seed users still appear in the order and review data. Register a new account to try the customer flow.
 
 The account API is under `/auth`. Future customer routes can use `CurrentUser` from `app.auth` to get the signed-in account. Admin page and API routes can depend on `AdminUser`, which checks the role in PostgreSQL and returns `403` for signed-in customers.
@@ -47,7 +49,7 @@ In **Ticket types**, use **Add ticket type** or select **Edit** on an existing r
 
 **Category** filters PostgreSQL's event list and shows the matching content filters. For example, choose **Sporting event** to reveal **Sport** and **Team**, or **Workshop** to reveal **Skill level** and **Equipment provided**. Shared tag, rating, and age filters are under **More filters**. A custom category still supports venue, the shared filters, tickets, and reviews.
 
-1. Select **Valley Conference Center** in the venue filter and select **Filter**. The list shows events `105` and `106`.
+1. Select **Valley Conference Center** in the venue filter and select **Apply filters**. The list shows events `105` and `106`.
 2. Open **AI and Data Science Conference**. Check the available ticket counts, speakers, schedule, and reviews.
 3. Reload the event and open **Trending**. Both detail views count toward the ranking. Listing or filtering events leaves their view counts unchanged.
 

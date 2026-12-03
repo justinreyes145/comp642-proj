@@ -11,6 +11,8 @@ from .models import EventSummary
 router = APIRouter()
 Age = Annotated[int, Field(ge=0, le=120)]
 Rating = Annotated[int, Field(ge=1, le=5)]
+CategoryQuery = Annotated[ContentValue | None, Query()]
+CATEGORY_MATCH_SQL = "lower(btrim(events.category)) = lower(%s)"
 ExtraFacet = Literal["performer", "sport", "team", "skill_level", "host_organization", "audience"]
 EXTRA_FACETS = {
     "performer": "performers",
@@ -104,17 +106,24 @@ def query_events(request: Request, filters: EventFilters):
         conditions.append("events.venue_id = %s")
         params.append(filters.venue_id)
     if filters.category is not None:
-        conditions.append("lower(btrim(events.category)) = lower(%s)")
+        conditions.append(CATEGORY_MATCH_SQL)
         params.append(filters.category)
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     with request.app.state.postgres.connection() as conn:
         return conn.execute(EVENT_SUMMARY_SQL + where + " ORDER BY events.starts_at, events.id", params).fetchall()
 
 
-def list_content_values(request: Request, field: str) -> list[str]:
-    """Return the selectable string values in one event content field."""
+def list_content_values(request: Request, field: str, category: str | None = None) -> list[str]:
+    """Return distinct content values, optionally for events in a SQL category."""
+    criteria = {}
+    if category is not None:
+        with request.app.state.postgres.connection() as conn:
+            rows = conn.execute("SELECT id FROM events WHERE " + CATEGORY_MATCH_SQL, (category,)).fetchall()
+        if not rows:
+            return []
+        criteria["eventId"] = {"$in": [row["id"] for row in rows]}
     try:
-        values = request.app.state.event_content.distinct(field)
+        values = request.app.state.event_content.distinct(field, criteria)
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail="Filter options are temporarily unavailable.") from exc
     return sorted(
@@ -141,9 +150,9 @@ def list_event_categories(request: Request):
 
 
 @router.get("/event-filter-options/{facet}", response_model=list[str])
-def list_extra_filter_options(request: Request, facet: ExtraFacet):
+def list_extra_filter_options(request: Request, facet: ExtraFacet, category: CategoryQuery = None):
     """List choices for one supported type-specific filter."""
-    return list_content_values(request, EXTRA_FACETS[facet])
+    return list_content_values(request, EXTRA_FACETS[facet], category)
 
 
 @router.get("/tags", response_model=list[str])
@@ -153,15 +162,15 @@ def list_tags(request: Request):
 
 
 @router.get("/speakers", response_model=list[str])
-def list_speakers(request: Request):
+def list_speakers(request: Request, category: CategoryQuery = None):
     """List available speaker names for Browse."""
-    return list_content_values(request, "speakers.name")
+    return list_content_values(request, "speakers.name", category)
 
 
 @router.get("/genres", response_model=list[str])
-def list_genres(request: Request):
+def list_genres(request: Request, category: CategoryQuery = None):
     """List available concert genres for Browse."""
-    return list_content_values(request, "genres")
+    return list_content_values(request, "genres", category)
 
 
 @router.get("/events/by-tag", response_model=list[EventSummary])

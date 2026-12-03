@@ -87,7 +87,7 @@ const extraFilters = Object.values(eventContentFields).flatMap(field => field.fi
 const sharedFilterKeys = ["venue_id", "category", "tag", "rating", "age"];
 const filterKeys = [...sharedFilterKeys, ...extraFilters.map(filter => filter.name)];
 const failedOptions = new Map();
-const requestedOptions = new Set();
+const requestedOptions = new Map();
 let browseRequest;
 
 // Return the applied filters, including the older venue parameter on bookmarked links.
@@ -117,14 +117,21 @@ function setFilterValue(field, value) {
 
 // Restore the form and clear action from the current URL.
 function restoreFilters(query) {
+    const category = query.get("category");
     for (const key of filterKeys) {
         const field = filterForm.elements[key];
+        const value = query.get(key) || "";
         if (field.tagName === "SELECT") {
             for (const option of [...field.options]) {
                 if (option.dataset.restored && option.value !== query.get(key)) option.remove();
             }
         }
-        setFilterValue(field, query.get(key) || "");
+        const loaded = requestedOptions.get(key);
+        if (category && loaded?.category === category && loaded.ready) {
+            field.value = [...field.options].some(option => option.value === value) ? value : "";
+        } else {
+            setFilterValue(field, value);
+        }
     }
     updateCategoryFilters();
     if (["tag", "rating", "age"].some(key => query.has(key))) moreFilters.open = true;
@@ -169,7 +176,9 @@ function updateCategoryFilters(clear = false) {
         field.disabled = !names.has(filter.name);
         field.parentElement.hidden = field.disabled;
         if (field.disabled && clear) setFilterValue(field, "");
-        if (!field.disabled && filter.options) loadFilterOptions(filter.name, filter.options, filter.label.toLowerCase());
+        if (!field.disabled && filter.options) {
+            loadFilterOptions(filter.name, filter.options, filter.label.toLowerCase(), category);
+        }
     }
     showFilterOptionStatus();
 }
@@ -185,21 +194,29 @@ function showFilterOptionStatus() {
 }
 
 // Load one dropdown independently of the event list and the other dropdowns.
-async function loadFilterOptions(name, url, label) {
-    if (requestedOptions.has(name)) return;
-    requestedOptions.add(name);
+async function loadFilterOptions(name, url, label, category = "") {
+    const path = category ? `${url}?${new URLSearchParams({category})}` : url;
+    if (requestedOptions.get(name)?.path === path) return;
+    const load = {path, category, ready: false};
+    requestedOptions.set(name, load);
     const select = filterForm.elements[name];
+    const previousSelection = select.value;
+    if (category) select.replaceChildren(select.options[0]);
+    failedOptions.delete(name);
     try {
-        const options = await getJson(url);
-        const selected = select.value;
+        const options = await getJson(path);
+        if (requestedOptions.get(name) !== load) return;
+        const selected = select.value || previousSelection;
         select.replaceChildren(select.options[0], ...options.map(option =>
             typeof option === "string"
                 ? new Option(name === "category" ? categoryLabel(option) : option, option)
                 : new Option(option.name, option.id)
         ));
-        setFilterValue(select, selected);
-        failedOptions.delete(name);
+        if (category) select.value = options.includes(selected) ? selected : "";
+        else setFilterValue(select, selected);
+        load.ready = true;
     } catch {
+        if (requestedOptions.get(name) !== load) return;
         requestedOptions.delete(name);
         failedOptions.set(name, label);
     }
@@ -217,9 +234,11 @@ async function loadBrowseResults(query) {
     try {
         const events = await getJson(path, {signal});
         if (signal.aborted) return;
-        status.textContent = events.length
+        const summary = events.length
             ? `${events.length} ${events.length === 1 ? "event" : "events"}`
             : query.size ? "No events match these filters." : "No events are listed.";
+        const category = query.get("category");
+        status.textContent = category ? `${summary} · ${categoryLabel(category)}` : summary;
         if (events.length) showEventTable(events);
     } catch (error) {
         if (!signal.aborted) status.textContent = error.message;

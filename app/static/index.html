@@ -6,9 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Event Ticketing</title>
     <link rel="stylesheet" href="/static/styles.css?v=8">
-    <script src="/static/auth.js?v=2" defer></script>
+    <script src="/static/auth.js?v=3" defer></script>
     <script src="/static/event-categories.js?v=1" defer></script>
-    <script src="/static/events.js?v=4" defer></script>
+    <script src="/static/events.js?v=5" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -50,7 +50,7 @@
                             <select id="tag-filter" name="tag">
                                 <option value="">All tags</option>
                             </select>
-                            <label for="rating-filter">Minimum review rating</label>
+                            <label for="rating-filter">At least one review rated</label>
                             <select id="rating-filter" name="rating">
                                 <option value="">Any rating</option>
                                 <option value="5">5 stars or higher</option>
@@ -65,7 +65,7 @@
                         </div>
                     </details>
                     <div class="admin-actions">
-                        <button type="submit">Filter</button>
+                        <button type="submit">Apply filters</button>
                         <a href="/" id="clear-filters" hidden>Clear filters</a>
                     </div>
                     <p id="filter-options-status" role="status" hidden></p>

@@ -50,13 +50,15 @@ async function loadAccountNavigation() {
     }
 }
 
-// Keep a guest's return destination within the public event page.
+// Restore a guest's intended customer page after sign-in.
 function accountReturnPath() {
     const next = new URLSearchParams(window.location.search).get("next");
     if (!next) return "";
     try {
         const target = new URL(next, window.location.origin);
-        if (target.origin === window.location.origin && target.pathname === "/" && /^[1-9][0-9]*$/.test(target.searchParams.get("event") || "")) {
+        if (target.origin !== window.location.origin) return "";
+        if (target.pathname === "/orders") return "/orders";
+        if (target.pathname === "/" && /^[1-9][0-9]*$/.test(target.searchParams.get("event") || "")) {
             return target.pathname + target.search;
         }
     } catch {

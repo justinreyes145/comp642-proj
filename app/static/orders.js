@@ -26,6 +26,7 @@ function createElement(tag, text) {
 function displayOrder(order) {
     const section = createElement("section");
     section.className = "ticket-option";
+    section.id = `order-${order.id}`;
 
     const heading = createElement("h3", `Order #${order.id}`);
 
@@ -86,6 +87,9 @@ async function loadOrders() {
 
         for (const order of orders) {
             ordersResults.append(displayOrder(order));
+        }
+        if (window.location.hash.startsWith("#order-")) {
+            document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
         }
 
     } catch (error) {

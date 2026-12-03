@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,8 @@ from decimal import Decimal
 from .admin import router as admin_router
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
-from .models import (EventDetails, EventSummary, PurchaseRequest, TrendingEvent, 
+from .event_queries import router as event_queries_router
+from .models import (EventDetails, PurchaseRequest, TrendingEvent,
                      Venue, CustomerOrder, ReviewRequest)
 
 STATIC_DIR = Path(__file__).with_name("static")
@@ -63,6 +64,7 @@ app = FastAPI(title="Event Ticketing API", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(event_queries_router)
 
 
 @app.get("/", include_in_schema=False)
@@ -118,204 +120,6 @@ def list_venues(request: Request):
     """List venues for the browse filter in alphabetical order."""
     with request.app.state.postgres.connection() as conn:
         return conn.execute("SELECT id, name, city FROM venues ORDER BY name, id").fetchall()
-
-@app.get("/tags", response_model=list[str])
-def list_tags(request: Request):
-    """Return all unique event tags stored in MongoDB."""
-    tags = request.app.state.event_content.distinct("tags")
-    return sorted(tags, key=str.casefold)
-
-
-@app.get("/events", response_model=list[EventSummary])
-def list_events(
-    request: Request,
-    venue_id: Annotated[int | None, Query(ge=1, le=MAX_DATABASE_ID)] = None,
-):
-    """List events by start time, with an optional venue filter."""
-    order_by = " ORDER BY events.starts_at, events.id"
-    with request.app.state.postgres.connection() as conn:
-        if venue_id is None:
-            return conn.execute(EVENT_SUMMARY_SQL + order_by).fetchall()
-        return conn.execute(
-            EVENT_SUMMARY_SQL + " WHERE events.venue_id = %s" + order_by,
-            (venue_id,),
-        ).fetchall()
-
-# Tag (22)
-# Find events by tag
-@app.get("/events/by-tag", response_model=list[EventSummary])
-def find_events_by_tag(
-    tag: Annotated[str, Query(min_length=1, max_length=100)],
-    request: Request,
-):
-    """Find events containing the supplied MongoDB tag."""
-
-    tag = tag.strip()
-
-    if not tag:
-        raise HTTPException(
-            status_code=422,
-            detail="Tag cannot be empty.",
-        )
-
-    # Find matching event IDs in MongoDB.
-    event_ids = request.app.state.event_content.distinct(
-        "eventId",
-        {"tags": tag},
-    )
-
-    if not event_ids:
-        return []
-
-    # Retrieve the matching event details from PostgreSQL.
-    with request.app.state.postgres.connection() as conn:
-        events = conn.execute(
-            EVENT_SUMMARY_SQL
-            + " WHERE events.id = ANY(%s)"
-            + " ORDER BY events.starts_at, events.id",
-            (event_ids,),
-        ).fetchall()
-
-    return events
-
-# Speaker search (23)
-
-# Find events by speaker
-@app.get("/events/by-speaker", response_model=list[EventSummary])
-def find_events_by_speaker(
-    speaker: Annotated[str, Query(min_length=1, max_length=100)],
-    request: Request,
-):
-    """Find events containing a speaker with the supplied name."""
-
-    speaker = speaker.strip()
-
-    if not speaker:
-        raise HTTPException(
-            status_code=422,
-            detail="Speaker name cannot be empty.",
-        )
-
-    # Search nested speaker documents in MongoDB.
-    event_ids = request.app.state.event_content.distinct(
-        "eventId",
-        {"speakers.name": speaker},
-    )
-
-    if not event_ids:
-        return []
-
-    # Retrieve matching event details from PostgreSQL.
-    with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            EVENT_SUMMARY_SQL
-            + " WHERE events.id = ANY(%s)"
-            + " ORDER BY events.starts_at, events.id",
-            (event_ids,),
-        ).fetchall()
-
-
-@app.get("/speakers", response_model=list[str])
-def list_speakers(request: Request):
-    """Return all unique speaker names from MongoDB."""
-    speakers = request.app.state.event_content.distinct(
-        "speakers.name"
-    )
-    return sorted(speakers, key=str.casefold)
-
-# Search high rated (24)
-
-# Find highly rated events
-@app.get("/events/highly-rated", response_model=list[EventSummary])
-def find_highly_rated_events(
-    rating: Annotated[int, Query(ge=1, le=5)],
-    request: Request,
-):
-    """Find events containing at least one review at or above the supplied rating."""
-
-    event_ids = request.app.state.event_content.distinct(
-        "eventId",
-        {"reviews.rating": {"$gte": rating}},
-    )
-
-    if not event_ids:
-        return []
-
-    with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            EVENT_SUMMARY_SQL
-            + " WHERE events.id = ANY(%s)"
-            + " ORDER BY events.starts_at, events.id",
-            (event_ids,),
-        ).fetchall()
-
-# Filter genre (25)
-
-# Find concerts by genre
-@app.get("/events/by-genre", response_model=list[EventSummary])
-def find_events_by_genre(
-    genre: Annotated[str, Query(min_length=1, max_length=100)],
-    request: Request,
-):
-    """Find concerts matching a supplied genre."""
-
-    genre = genre.strip()
-
-    if not genre:
-        raise HTTPException(
-            status_code=422,
-            detail="Genre cannot be empty.",
-        )
-
-    event_ids = request.app.state.event_content.distinct(
-        "eventId",
-        {"genres": genre},
-    )
-
-    if not event_ids:
-        return []
-
-    with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            EVENT_SUMMARY_SQL
-            + " WHERE events.id = ANY(%s)"
-            + " ORDER BY events.starts_at, events.id",
-            (event_ids,),
-        ).fetchall()
-
-@app.get("/genres", response_model=list[str])
-def list_genres(request: Request):
-    """Return all unique concert genres from MongoDB."""
-    genres = request.app.state.event_content.distinct("genres")
-    return sorted(genres, key=str.casefold)
-
-
-# Find age-appropriate concerts (26)
-@app.get("/events/age-appropriate", response_model=list[EventSummary])
-def find_age_appropriate_concerts(
-    age: Annotated[int, Query(ge=0, le=120)],
-    request: Request,
-):
-    """Find concerts whose age restriction allows the visitor's age."""
-
-    event_ids = request.app.state.event_content.distinct(
-        "eventId",
-        {"ageRestriction": {"$lte": age}},
-    )
-
-    if not event_ids:
-        return []
-
-    with request.app.state.postgres.connection() as conn:
-        return conn.execute(
-            EVENT_SUMMARY_SQL
-            + " WHERE events.id = ANY(%s)"
-            + " ORDER BY events.starts_at, events.id",
-            (event_ids,),
-        ).fetchall()
-
-
-
 
 @app.get("/events/{event_id}", response_model=EventDetails)
 def event_details(
@@ -477,10 +281,19 @@ def create_purchase(
                     detail="Ticket type not found.",
                 )
 
-            if ticket["quantity_remaining"] < purchase.quantity:
+            if ticket["price"] != purchase.expected_unit_price or ticket["quantity_remaining"] < purchase.quantity:
+                message = (
+                    "The ticket price changed. Review the current price before buying."
+                    if ticket["price"] != purchase.expected_unit_price
+                    else "Not enough tickets available for that quantity."
+                )
                 raise HTTPException(
                     status_code=409,
-                    detail="Not enough tickets available.",
+                    detail={
+                        "message": message,
+                        "unit_price": str(ticket["price"]),
+                        "quantity_remaining": ticket["quantity_remaining"],
+                    },
                 )
 
             # Calculate the price using the database value.
@@ -566,8 +379,9 @@ def create_purchase(
 # View orders (7)
 # Customer orders
 @app.get("/my-orders", response_model=list[CustomerOrder])
-def list_my_orders(request: Request, user: CustomerUser):
+def list_my_orders(request: Request, response: Response, user: CustomerUser):
     """Return orders and purchased tickets for the signed-in customer."""
+    response.headers["Cache-Control"] = "no-store"
 
     with request.app.state.postgres.connection() as conn:
         rows = conn.execute(

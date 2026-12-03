@@ -46,12 +46,13 @@ class TrendingEvent(EventSummary):
 
 # Ticket purchase (6)
 class PurchaseRequest(BaseModel):
-    """Accept a ticket type and quantity for a customer purchase."""
+    """Accept the selected ticket type, quantity, and displayed price."""
 
     model_config = ConfigDict(extra="forbid")
 
     ticket_type_id: int = Field(gt=0)
     quantity: int = Field(gt=0, le=10)
+    expected_unit_price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     simulate_payment_failure: bool = False
 
 
@@ -77,7 +78,7 @@ class CustomerOrder(BaseModel):
 class ReviewRequest(BaseModel):
     """Accept a customer's rating and comment for an event."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     rating: int = Field(ge=1, le=5)
     comment: str = Field(min_length=1, max_length=1000)

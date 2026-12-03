@@ -1,5 +1,4 @@
 const params = new URLSearchParams(window.location.search);
-const selectedVenue = params.get("venue") || "";
 const eventId = params.get("event");
 const showTrending = params.get("view") === "trending";
 const results = document.querySelector("#results");
@@ -18,17 +17,25 @@ function element(tag, text) {
 }
 
 // Read an API response and turn HTTP failures into UI messages.
-async function getJson(url) {
-    const response = await fetch(url);
+async function getJson(url, options) {
+    const response = await fetch(url, options);
     if (!response.ok) {
-        if (response.status === 404) throw new Error("This event could not be found.");
-        throw new Error("Event data could not be loaded. Try refreshing the page.");
+        const data = await response.json().catch(() => null);
+        const detail = data?.detail;
+        const message = typeof detail === "string" ? detail
+            : Array.isArray(detail) ? detail[0]?.msg?.replace(/^Value error, /, "") : detail?.message;
+        const fallback = response.status === 404 ? "This event could not be found."
+            : "Event data could not be loaded. Try again.";
+        const error = new Error(message || fallback);
+        error.status = response.status;
+        error.detail = detail;
+        throw error;
     }
     return response.json();
 }
 
 // Add a labeled results table with column headers.
-function addTable(label, headers, rows) {
+function addTable(label, headers, rows, container = results) {
     const wrapper = element("div");
     wrapper.className = "table-wrap";
     const table = element("table");
@@ -45,14 +52,13 @@ function addTable(label, headers, rows) {
         for (const value of values) row.insertCell().append(value);
     }
     wrapper.append(table);
-    results.append(wrapper);
+    container.append(wrapper);
 }
 
-// Keep the venue filter or trending view when opening an event.
+// Keep the applied search or Trending view when opening an event.
 function eventLink(event) {
-    const query = new URLSearchParams({ event: event.id });
-    if (selectedVenue) query.set("venue", selectedVenue);
-    if (showTrending) query.set("view", "trending");
+    const query = showTrending ? new URLSearchParams({view: "trending"}) : appliedFilters();
+    query.set("event", event.id);
     const link = element("a", event.title);
     link.href = `/?${query}`;
     return link;
@@ -72,244 +78,120 @@ function showEventTable(events) {
     addTable(showTrending ? "Trending events" : "Events", headers, rows);
 }
 
-// Tag (22)
+const filterForm = document.querySelector("#event-filters");
+const filterOptionsStatus = document.querySelector("#filter-options-status");
+const clearFilters = document.querySelector("#clear-filters");
+const moreFilters = document.querySelector("#more-filters");
+const filterKeys = [
+    "venue_id", "tag", "genre", "tag_or_genre", "speaker", "speaker_organization", "speaker_topic", "rating", "age",
+];
+let browseRequest;
 
-// Search for events using a MongoDB tag.
-async function searchByTag(tag) {
-    tag = tag.trim();
+// Return the applied filters, including the older venue parameter on bookmarked links.
+function appliedFilters() {
+    const location = new URLSearchParams(window.location.search);
+    const query = new URLSearchParams();
+    for (const key of filterKeys) {
+        const value = location.get(key) || (key === "venue_id" ? location.get("venue") : "");
+        if (value) query.set(key, value);
+    }
+    return query;
+}
 
-    if (!tag) {
-        status.textContent = "Please enter a tag.";
+// Preserve selected values while asynchronous options load or are unavailable.
+function setFilterValue(field, value) {
+    if (field.type === "checkbox") {
+        field.checked = value === "true";
         return;
     }
+    if (field.tagName === "SELECT" && value && ![...field.options].some(option => option.value === value)) {
+        const restored = new Option(value, value);
+        restored.dataset.restored = "true";
+        field.add(restored);
+    }
+    field.value = value;
+}
 
-    results.replaceChildren();
-    status.hidden = false;
-    status.textContent = "Searching events...";
+// Restore the form and clear action from the current URL.
+function restoreFilters(query) {
+    for (const key of filterKeys) {
+        const field = filterForm.elements[key];
+        if (field.tagName === "SELECT") {
+            for (const option of [...field.options]) {
+                if (option.dataset.restored && option.value !== query.get(key)) option.remove();
+            }
+        }
+        setFilterValue(field, query.get(key) || "");
+    }
+    if ([...query.keys()].some(key => key !== "venue_id")) moreFilters.open = true;
+    clearFilters.hidden = query.size === 0;
+}
 
+// Load one dropdown independently of the event list and the other dropdowns.
+async function loadFilterOptions(name, url, label, failed) {
+    const select = filterForm.elements[name];
     try {
-        const url = `/events/by-tag?${new URLSearchParams({ tag })}`;
-        const events = await getJson(url);
+        const options = await getJson(url);
+        const selected = select.value;
+        select.replaceChildren(select.options[0], ...options.map(option =>
+            typeof option === "string" ? new Option(option, option) : new Option(option.name, option.id)
+        ));
+        setFilterValue(select, selected);
+    } catch {
+        failed.push(label);
+        filterOptionsStatus.textContent = `Could not load ${failed.join(", ")}. Other filters are still available.`;
+        filterOptionsStatus.hidden = false;
+    }
+}
 
-        if (events.length === 0) {
-            status.textContent = `No events found with tag "${tag}".`;
-            return;
-        }
-
-        status.textContent = `${events.length} events found with tag "${tag}".`;
-        showEventTable(events);
-
+// Render results from only the latest Browse request.
+async function loadBrowseResults(query) {
+    browseRequest?.abort();
+    browseRequest = new AbortController();
+    const {signal} = browseRequest;
+    const path = query.size ? `/events?${query}` : "/events";
+    results.replaceChildren();
+    status.textContent = "Loading events…";
+    try {
+        const events = await getJson(path, {signal});
+        if (signal.aborted) return;
+        status.textContent = events.length
+            ? `${events.length} ${events.length === 1 ? "event" : "events"}`
+            : query.size ? "No events match these filters." : "No events are listed.";
+        if (events.length) showEventTable(events);
     } catch (error) {
-        status.textContent = error.message;
+        if (!signal.aborted) status.textContent = error.message;
     }
 }
 
-// Tags (22)
-
-// Load available tags from the API and populate the tag dropdown.
-async function loadTagOptions() {
-    const tags = await getJson("/tags");
-    const select = document.querySelector("#tag-filter");
-
-    select.replaceChildren(new Option("All tags", ""));
-
-    for (const tag of tags) {
-        select.add(new Option(tag, tag));
-    }
-}
-
-// Speaker search (23)
-
-async function loadSpeakerOptions() {
-    const speakers = await getJson("/speakers");
-    const select = document.querySelector("#speaker-filter");
-
-    select.replaceChildren(new Option("All speakers", ""));
-
-    for (const speaker of speakers) {
-        select.add(new Option(speaker, speaker));
-    }
-}
-
-// Filter genre (25)
-async function loadGenreOptions() {
-    const genres = await getJson("/genres");
-    const select = document.querySelector("#genre-filter");
-
-    select.replaceChildren(new Option("All genres", ""));
-
-    for (const genre of genres) {
-        select.add(new Option(genre, genre));
-    }
-}
-
-
-// Load venue and tag options and render matching events.
-
-async function browseEvents() {
-    const eventUrl = selectedVenue
-        ? `/events?${new URLSearchParams({ venue_id: selectedVenue })}`
-        : "/events";
-
-    // Load initial data and dropdown options.
-    const [venues, events] = await Promise.all([
-        getJson("/venues"),
-        getJson(eventUrl),
-        loadTagOptions(),
-        loadSpeakerOptions(),
-    ]);
-
-    await loadGenreOptions();
-
-
-    // Populate venue dropdown.
-    const venueSelect = document.querySelector("#venue");
-    venueSelect.replaceChildren(new Option("All venues", ""));
-
-    for (const venue of venues) {
-        venueSelect.add(new Option(venue.name, venue.id));
-    }
-
-    venueSelect.value = selectedVenue;
-
-    // Show filters.
+// Use browser history for filter changes so deep links and Back restore the result set.
+function browseEvents() {
     document.querySelector("#filters").hidden = false;
+    const failed = [];
+    loadFilterOptions("venue_id", "/venues", "venues", failed);
+    loadFilterOptions("tag", "/tags", "tags", failed);
+    loadFilterOptions("speaker", "/speakers", "speakers", failed);
+    loadFilterOptions("genre", "/genres", "genres", failed);
 
-    const tagSelect = document.querySelector("#tag-filter");
-    const speakerSelect = document.querySelector("#speaker-filter");
-    const filterForm = document.querySelector("#event-filters");
-    const ratingSelect = document.querySelector("#rating-filter");
-    const ageInput = document.querySelector("#age-filter");
-    const genreSelect = document.querySelector("#genre-filter");
-
-    // Apply selected filters.
-    filterForm.addEventListener("submit", async (e) => {
-        e.preventDefault();
-
-        const venueId = venueSelect.value;
-        const tag = tagSelect.value;
-        const speaker = speakerSelect.value;
-        const rating = ratingSelect.value;
-        const genre = genreSelect.value;
-        const age = ageInput.value;
-
-        results.replaceChildren();
-        status.hidden = false;
-        status.textContent = "Searching events...";
-
-        try {
-            let matchingEvents = null;
-
-            // Search by tag.
-            if (tag) {
-                const url = `/events/by-tag?${new URLSearchParams({ tag })}`;
-                matchingEvents = await getJson(url);
-            }
-
-            // Search by speaker.
-            if (speaker) {
-                const url = `/events/by-speaker?${new URLSearchParams({ speaker })}`;
-                const speakerEvents = await getJson(url);
-
-                if (matchingEvents === null) {
-                    matchingEvents = speakerEvents;
-                } else {
-                    matchingEvents = matchingEvents.filter(event =>
-                        speakerEvents.some(match => match.id === event.id)
-                    );
-                }
-            }
-
-
-            // Search by concert genre.
-            if (genre) {
-                const url = `/events/by-genre?${new URLSearchParams({ genre })}`;
-                const genreEvents = await getJson(url);
-
-                if (matchingEvents === null) {
-                    matchingEvents = genreEvents;
-                } else {
-                    matchingEvents = matchingEvents.filter(event =>
-                        genreEvents.some(match => match.id === event.id)
-                    );
-                }
-            }
-
-            
-            // Search by visitor age.
-            if (age !== "") {
-                const url = `/events/age-appropriate?${new URLSearchParams({ age })}`;
-                const ageEvents = await getJson(url);
-
-                if (matchingEvents === null) {
-                    matchingEvents = ageEvents;
-                } else {
-                    matchingEvents = matchingEvents.filter(event =>
-                        ageEvents.some(match => match.id === event.id)
-                    );
-                }
-            }
-
-
-            // Search by minimum review rating.
-            if (rating) {
-                const url = `/events/highly-rated?${new URLSearchParams({ rating })}`;
-                const ratedEvents = await getJson(url);
-
-                if (matchingEvents === null) {
-                    matchingEvents = ratedEvents;
-                } else {
-                    matchingEvents = matchingEvents.filter(event =>
-                        ratedEvents.some(match => match.id === event.id)
-                    );
-                }
-            }
-
-            // If neither tag nor speaker is selected, load events normally.
-            if (matchingEvents === null) {
-                const url = venueId
-                    ? `/events?${new URLSearchParams({ venue_id: venueId })}`
-                    : "/events";
-
-                matchingEvents = await getJson(url);
-            }
-
-            // Apply venue filter.
-            if (venueId) {
-                matchingEvents = matchingEvents.filter(
-                    event => String(event.venue.id) === venueId
-                );
-            }
-
-            if (matchingEvents.length === 0) {
-                status.textContent = "No matching events found.";
-                return;
-            }
-
-            status.textContent =
-                `${matchingEvents.length} matching events found.`;
-
-            showEventTable(matchingEvents);
-
-        } catch (error) {
-            status.textContent = error.message;
-        }
-    });
-
-    // Display all events initially.
-    status.textContent = events.length === 1
-        ? "1 event"
-        : `${events.length} events`;
-
-    if (events.length === 0) {
-        status.textContent = "No events at this venue.";
-        return;
+    function loadFromUrl() {
+        const query = appliedFilters();
+        restoreFilters(query);
+        loadBrowseResults(query);
     }
 
-    showEventTable(events);
+    filterForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const query = new URLSearchParams();
+        for (const [key, value] of new FormData(filterForm)) {
+            if (value.trim()) query.set(key, value.trim());
+        }
+        const path = query.size ? `/?${query}` : "/";
+        if (path !== "/" + window.location.search) window.history.pushState(null, "", path);
+        loadFromUrl();
+    });
+    window.addEventListener("popstate", loadFromUrl);
+    loadFromUrl();
 }
-
-
 
 // Render the event ranking returned by the API.
 async function browseTrending() {
@@ -323,135 +205,242 @@ async function browseTrending() {
     showEventTable(events);
 }
 
-// Show a detail section with a table or an empty-state message.
-function addSection(heading, headers, rows, emptyMessage) {
-    results.append(element("h2", heading));
-    if (rows.length) {
-        addTable(heading, headers, rows);
-    } else {
-        results.append(element("p", emptyMessage));
-    }
+// Build the guest sign-in link from the current event and its return context.
+function eventSignInLink(label) {
+    const next = window.location.pathname + window.location.search;
+    const link = element("a", label);
+    link.href = `/login?${new URLSearchParams({next})}`;
+    return link;
 }
 
-// Show ticket availability and the content available for this event type.
+// Submit a JSON write using the same API error handling as detail reads.
+function postJson(path, data) {
+    return getJson(path, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data),
+    });
+}
+
+// Present errors next to the action and restore sign-in if the session expired.
+function showActionError(message, error) {
+    message.textContent = error.message;
+    message.className = "purchase-status error";
+    if (error.status === 401) message.append(" ", eventSignInLink("Sign in"));
+}
+
+// Render a ticket's stock and quote, with actions for customers only.
+function ticketOption(ticket, canBuy) {
+    const section = element("div");
+    section.className = "ticket-option";
+    const price = element("p");
+    const available = element("p");
+    let quotedPrice = ticket.price;
+    let remaining = ticket.quantity_remaining;
+    section.append(element("h3", ticket.name), price, available);
+    price.textContent = `Price: ${dollars.format(quotedPrice)}`;
+    available.textContent = `Available: ${remaining}`;
+    if (!canBuy) return section;
+
+    const quantityLabel = element("label", "Quantity: ");
+    const quantity = element("input");
+    quantity.type = "number";
+    quantity.min = "1";
+    quantity.step = "1";
+    quantity.value = "1";
+    quantityLabel.append(quantity);
+    const purchase = element("button", "Purchase tickets");
+    purchase.type = "button";
+    const fail = element("button", "Test failed payment (rollback)");
+    fail.type = "button";
+    const demo = element("details");
+    demo.className = "demo-tools";
+    demo.append(element("summary", "Demo tools"), fail);
+    const message = element("p");
+    message.setAttribute("role", "status");
+    section.append(quantityLabel, purchase, demo, message);
+    const controls = [quantity, purchase, fail];
+
+    // Update the next quote and allowed quantities after a save or a conflict.
+    function updateQuote() {
+        const max = Math.min(10, remaining);
+        price.textContent = `Price: ${dollars.format(quotedPrice)}`;
+        available.textContent = `Available: ${remaining}`;
+        quantity.max = String(max);
+        quantity.value = max ? String(Math.min(Number(quantity.value) || 1, max)) : "";
+        for (const control of controls) control.disabled = max === 0;
+    }
+
+    // Confirm the price shown to the customer and display the committed receipt.
+    async function submitPurchase(simulateFailure) {
+        const count = Number(quantity.value);
+        if (!Number.isInteger(count) || count < 1 || count > Math.min(10, remaining)) {
+            showActionError(message, new Error("Choose an available ticket quantity."));
+            return;
+        }
+        for (const control of controls) control.disabled = true;
+        message.className = "purchase-status";
+        message.textContent = "Processing purchase…";
+        try {
+            const receipt = await postJson("/purchases", {
+                ticket_type_id: ticket.id,
+                quantity: count,
+                expected_unit_price: quotedPrice,
+                simulate_payment_failure: simulateFailure,
+            });
+            remaining = receipt.quantity_remaining;
+            const order = element("a", "View order");
+            order.href = `/orders#order-${receipt.order_id}`;
+            message.className = "purchase-status success";
+            message.replaceChildren(`Order #${receipt.order_id} confirmed. Total: ${dollars.format(receipt.total)}. `, order);
+        } catch (error) {
+            if (error.status === 409 && typeof error.detail?.unit_price === "string") {
+                quotedPrice = error.detail.unit_price;
+                remaining = error.detail.quantity_remaining;
+            }
+            showActionError(message, error);
+        } finally {
+            updateQuote();
+        }
+    }
+
+    purchase.addEventListener("click", () => submitPurchase(false));
+    fail.addEventListener("click", () => submitPurchase(true));
+    updateQuote();
+    return section;
+}
+
+// Fetch the projected schedule on demand without refreshing event details.
+function addSchedule(event) {
+    const heading = element("h2", "Schedule");
+    const button = element("button", "Show schedule");
+    button.type = "button";
+    const message = element("p");
+    message.setAttribute("role", "status");
+    const schedule = element("div");
+    results.append(heading, button, message, schedule);
+    button.addEventListener("click", async () => {
+        button.disabled = true;
+        message.textContent = "Loading schedule…";
+        try {
+            const entries = await getJson(`/events/${event.id}/schedule`);
+            if (entries.length) {
+                addTable("Event schedule", ["Time", "Session", "Room"],
+                    entries.map(entry => [entry.time, entry.session, entry.room]), schedule);
+            }
+            button.hidden = true;
+            message.textContent = entries.length ? "" : "No schedule has been added.";
+        } catch (error) {
+            message.textContent = error.message;
+            button.disabled = false;
+        }
+    });
+}
+
+// Render reviews and add the returned review in place after submission.
+function addReviews(event, canReview) {
+    const reviewList = element("div");
+    const reviews = [...(event.content.reviews || [])];
+    results.append(element("h2", "Reviews"), reviewList);
+
+    function showReviews() {
+        reviewList.replaceChildren();
+        if (reviews.length) {
+            addTable("Reviews", ["Rating", "Comment"],
+                reviews.map(review => [`${review.rating}/5`, review.comment]), reviewList);
+        } else {
+            reviewList.append(element("p", "No reviews yet."));
+        }
+    }
+
+    showReviews();
+    if (!canReview) return;
+    const form = element("form");
+    form.className = "review-form";
+    const ratingLabel = element("label", "Rating: ");
+    const rating = element("select");
+    for (let value = 5; value >= 1; value--) rating.add(new Option(`${value}/5`, value));
+    ratingLabel.append(rating);
+    const commentLabel = element("label", "Comment: ");
+    const comment = element("textarea");
+    comment.required = true;
+    comment.maxLength = 1000;
+    commentLabel.append(comment);
+    const submit = element("button", "Submit review");
+    submit.type = "submit";
+    const message = element("p");
+    message.setAttribute("role", "status");
+    form.append(ratingLabel, commentLabel, submit, message);
+    results.append(element("h2", "Leave a review"), form);
+
+    form.addEventListener("submit", async (submission) => {
+        submission.preventDefault();
+        const text = comment.value.trim();
+        if (!text) {
+            showActionError(message, new Error("Enter a review comment."));
+            comment.focus();
+            return;
+        }
+        submit.disabled = true;
+        comment.readOnly = true;
+        rating.disabled = true;
+        message.className = "purchase-status";
+        message.textContent = "Submitting review…";
+        try {
+            const saved = await postJson(`/events/${event.id}/reviews`, {rating: Number(rating.value), comment: text});
+            reviews.push(saved.review);
+            showReviews();
+            comment.value = "";
+            message.className = "purchase-status success";
+            message.textContent = "Review submitted.";
+        } catch (error) {
+            showActionError(message, error);
+        } finally {
+            submit.disabled = false;
+            comment.readOnly = false;
+            rating.disabled = false;
+        }
+    });
+}
+
+// Show event information and display controls based on the active account.
 async function viewEvent() {
     title.textContent = "Event details";
     const back = document.querySelector("#back-link");
-    if (showTrending) {
-        back.href = "/?view=trending";
-        back.textContent = "Back to trending";
-    } else if (selectedVenue) {
-        back.href = `/?${new URLSearchParams({ venue: selectedVenue })}`;
-    }
+    const returnFilters = appliedFilters();
+    back.href = showTrending ? "/?view=trending" : returnFilters.size ? `/?${returnFilters}` : "/";
+    if (showTrending) back.textContent = "Back to trending";
     back.hidden = false;
 
-    const event = await getJson(`/events/${encodeURIComponent(eventId)}`);
+    const [event, account] = await Promise.all([getJson(`/events/${encodeURIComponent(eventId)}`), accountSession]);
+    const isCustomer = account?.role === "customer";
     title.textContent = event.title;
     document.title = `${event.title} | Event Ticketing`;
     const meta = element("p", `${dateTime.format(new Date(event.starts_at))} Pacific · ${event.venue.name}, ${event.venue.city}`);
     meta.className = "event-meta";
-    results.append(meta);
     const content = event.content;
+    results.append(meta);
     if (content.description) results.append(element("p", content.description));
     if (content.tags?.length) results.append(element("p", `Tags: ${content.tags.join(", ")}`));
 
-    // Display available tickets with purchase controls (6)
     results.append(element("h2", "Tickets"));
-
-    if (event.ticket_types.length) {
-        for (const ticket of event.ticket_types) {
-            const section = element("div");
-            section.className = "ticket-option";
-
-            const name = element("h3", ticket.name);
-            const price = element("p", `Price: ${dollars.format(ticket.price)}`);
-            let remaining = ticket.quantity_remaining;
-            const available = element("p", `Available: ${remaining}`);
-
-            const quantityLabel = element("label", "Quantity: ");
-            const quantity = element("input");
-
-            quantity.type = "number";
-            quantity.min = "1";
-            quantity.max = String(Math.min(10, remaining));
-            quantity.value = remaining > 0 ? "1" : "";
-
-            const button = element("button", "Purchase tickets");
-            button.type = "button";
-
-            const failButton = element("button", "Test Failed Payment (Rollback)");
-            failButton.type = "button";
-
-            const message = element("p");
-            message.className = "purchase-status";
-            message.setAttribute("aria-live", "polite");
-
-            const controls = [quantity, button, failButton];
-            for (const control of controls) control.disabled = remaining === 0;
-
-            // Update this ticket's inventory and keep its receipt visible after checkout.
-            async function submitPurchase(simulateFailure) {
-                const count = Number(quantity.value);
-
-                if (!Number.isInteger(count) || count < 1 || count > Math.min(10, remaining)) {
-                    message.textContent = "Please enter a valid ticket quantity.";
-                    message.className = "purchase-status error";
-                    return;
-                }
-
-                for (const control of controls) control.disabled = true;
-                message.textContent = "Processing purchase...";
-                message.className = "purchase-status";
-
-                try {
-                    const receipt = await purchaseTickets(ticket.id, count, simulateFailure);
-                    remaining = receipt.quantity_remaining;
-                    const maxQuantity = Math.min(10, remaining);
-                    available.textContent = `Available: ${remaining}`;
-                    quantity.max = String(maxQuantity);
-                    quantity.value = remaining > 0 ? String(Math.min(count, maxQuantity)) : "";
-                    message.textContent =
-                        `Purchase successful! Order #${receipt.order_id}. Total: ${dollars.format(receipt.total)}`;
-                    message.className = "purchase-status success";
-                } catch (error) {
-                    message.textContent = error.message;
-                    message.className = "purchase-status error";
-                } finally {
-                    for (const control of controls) control.disabled = remaining === 0;
-                }
-            }
-
-            button.addEventListener("click", () => submitPurchase(false));
-            failButton.addEventListener("click", () => submitPurchase(true));
-
-            quantityLabel.append(quantity);
-
-            section.append(
-                name,
-                price,
-                available,
-                quantityLabel,
-                button,
-                failButton,
-                message
-            );
-
-            results.append(section);
-        }
-    } else {
-        results.append(element("p", "No ticket types are listed."));
+    const tickets = event.ticket_types;
+    for (const ticket of tickets) results.append(ticketOption(ticket, isCustomer));
+    if (!tickets.length) results.append(element("p", "No ticket types are listed."));
+    if (!account) {
+        const action = tickets.some(ticket => ticket.quantity_remaining > 0)
+            ? "Sign in to buy tickets or leave a review" : "Sign in to leave a review";
+        const prompt = element("p");
+        prompt.append(eventSignInLink(action));
+        results.append(prompt);
     }
 
     if (content.speakers?.length) {
-        addSection("Speakers", ["Name", "Organization", "Topics"], content.speakers.map((speaker) => [
-            speaker.name, speaker.organization, (speaker.topics || []).join(", "),
-        ]));
+        results.append(element("h2", "Speakers"));
+        addTable("Speakers", ["Name", "Organization", "Topics"], content.speakers.map(speaker =>
+            [speaker.name, speaker.organization, (speaker.topics || []).join(", ")]));
     }
-    if (content.schedule?.length) {
-        addSection("Schedule", ["Time", "Session", "Room"], content.schedule.map((session) => [
-            session.time, session.session, session.room,
-        ]));
-    }
+    if (content.schedule?.length) addSchedule(event);
     if (content.performers?.length || content.genres?.length || Number.isInteger(content.ageRestriction)) {
         results.append(element("h2", "Concert details"));
         if (content.performers?.length) results.append(element("p", `Performers: ${content.performers.join(", ")}`));
@@ -460,136 +449,20 @@ async function viewEvent() {
             results.append(element("p", content.ageRestriction ? `Ages ${content.ageRestriction} and up` : "All ages"));
         }
     }
-
-    // Display existing reviews (8)
-    addSection("Reviews", ["Rating", "Comment"], (content.reviews || []).map((review) => [
-        `${review.rating}/5`,
-        review.comment,
-    ]), "No reviews yet.");
-
-    // Review submission form.
-    results.append(element("h2", "Leave a Review"));
-
-    const form = element("form");
-    form.className = "review-form";
-
-    const ratingLabel = element("label", "Rating: ");
-    const rating = element("select");
-    rating.required = true;
-
-    for (let i = 5; i >= 1; i--) {
-        rating.add(new Option(`${i}/5`, i));
-    }
-
-    ratingLabel.append(rating);
-
-    const commentLabel = element("label", "Comment: ");
-    const comment = element("textarea");
-    comment.required = true;
-    comment.maxLength = 1000;
-    comment.placeholder = "Share your experience...";
-    commentLabel.append(comment);
-
-    const submit = element("button", "Submit Review");
-    submit.type = "submit";
-
-    const message = element("p");
-    message.setAttribute("aria-live", "polite");
-
-    form.append(ratingLabel, commentLabel, submit, message);
-
-    form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-
-        submit.disabled = true;
-        message.textContent = "Submitting review...";
-
-        try {
-            await submitReview(
-                eventId,
-                Number(rating.value),
-                comment.value.trim()
-            );
-
-            message.textContent = "Review submitted successfully!";
-
-            // Reload event details to show the newly saved review.
-            results.replaceChildren();
-            await viewEvent();
-
-        } catch (error) {
-            message.textContent = error.message;
-            submit.disabled = false;
-        }
-    });
-
-    results.append(form);
-
+    addReviews(event, isCustomer);
     status.hidden = true;
 }
 
-// Submit a ticket purchase and return its committed receipt.
-async function purchaseTickets(ticketId, quantity, simulateFailure) {
-    const response = await fetch("/purchases", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-            ticket_type_id: ticketId,
-            quantity,
-            simulate_payment_failure: simulateFailure,
-        }),
-    });
-
-    if (!response.ok) {
-        const error = await response.json().catch(() => null);
-        throw new Error(typeof error?.detail === "string" ? error.detail : "Purchase failed.");
-    }
-    return response.json();
-}
-
-// Choose the page from the URL and display any loading error.
+// Choose the view from the URL and display any loading error.
 async function loadPage() {
     document.querySelector(showTrending ? "#trending-nav" : "#browse-nav").setAttribute("aria-current", "page");
     try {
         if (eventId) await viewEvent();
         else if (showTrending) await browseTrending();
-        else await browseEvents();
+        else browseEvents();
     } catch (error) {
         status.textContent = error instanceof TypeError ? "Event data could not be loaded. Try refreshing the page." : error.message;
     }
 }
-
-// Reviews (8)
-// Submit a review for an event.
-async function submitReview(eventId, rating, comment) {
-    const response = await fetch(
-        `/events/${encodeURIComponent(eventId)}/reviews`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                rating,
-                comment,
-            }),
-        }
-    );
-
-    if (!response.ok) {
-        const error = await response.json().catch(() => null);
-
-        throw new Error(
-            typeof error?.detail === "string"
-                ? error.detail
-                : "Could not submit review."
-        );
-    }
-
-    return response.json();
-}
-
 
 loadPage();

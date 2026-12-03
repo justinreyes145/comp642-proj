@@ -76,6 +76,16 @@ p { margin: .5rem 0 1rem; }
 
 .filters button { justify-self: start; }
 
+.filters summary, .demo-tools summary { cursor: pointer; }
+
+.filter-options { margin-block: .65rem; }
+
+.filter-options input[type="checkbox"] { min-height: 0; }
+
+.demo-tools { margin-block: .55rem; }
+
+.demo-tools button { margin-top: .35rem; }
+
 .event-panel { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.5rem); border: 4px solid var(--primary); }
 
 input, select, textarea, button {

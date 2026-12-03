@@ -57,7 +57,33 @@ curl.exe -i http://127.0.0.1:8000/events/105
 docker compose exec -T redis redis-cli TTL event:105
 ```
 
-The 60-second TTL bounds how long cached details can lag behind the databases during local testing while leaving time to demonstrate a hit. Future purchase, review, and event edits should invalidate the affected event cache after a successful write.
+The 60-second TTL bounds how long cached details can lag behind the databases during local testing while leaving time to demonstrate a hit. Purchase, review, and admin edits invalidate the affected event cache after a successful write.
+
+### Verify the customer checkout
+
+Sign in as a customer, open an event, and buy a ticket. Follow **View order** to see the recorded unit price. Open **Demo tools** on an available ticket to simulate a declined payment. The order count and remaining stock stay the same after the decline. The purchase API expects `expected_unit_price` alongside the ticket type and quantity. If the price or stock has changed, the API responds with the current values so the customer can review them before retrying.
+
+## Demonstrate the MongoDB queries and operations
+
+Under **Browse → More filters**, select tag **AI** and genre **Jazz**, enable **Match either tag or genre**, and apply. The result includes events `105` and `206`. Clear the filters and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. On event `105` select **Show schedule** to request the projected time, session, and room fields.
+
+The same demos run through `GET /events?tag=AI&genre=Jazz&tag_or_genre=true`, `GET /events?speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to return their summaries. The venue-only view queries PostgreSQL directly.
+
+To show MongoDB writes, create an event from the admin **Events** page and edit its public description or tags. You can also submit a review from a customer account. For a standalone insert, update, and delete demo, open `docker compose exec mongo mongosh --quiet ticketing` and run the following block. The temporary document has a negative event ID reserved for this example, and the delete targets the document created by the block.
+
+```javascript
+{
+    const {insertedId} = db.event_content.insertOne({eventId: -1, description: "Disposable MongoDB example"});
+    try {
+        printjson(db.event_content.updateOne({_id: insertedId}, {$set: {tags: ["Demo"]}}));
+        printjson(db.event_content.findOne({_id: insertedId}, {_id: 0, eventId: 1, description: 1, tags: 1}));
+    } finally {
+        printjson(db.event_content.deleteOne({_id: insertedId, eventId: -1}));
+    }
+}
+```
+
+To demonstrate indexing in the same shell, run `db.event_content.getIndexes()` and `db.event_content.find({eventId: 105}, {_id: 0, eventId: 1}).explain("executionStats")`. Look for the unique `eventId_1` index in the winning plan.
 
 ## Shared event IDs
 

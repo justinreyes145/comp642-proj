@@ -1,5 +1,3 @@
-console.log("AUTH.JS IS LOADING!");
-
 // Revoke the current session before returning to public browsing.
 async function signOut(event) {
     const button = event.currentTarget;
@@ -21,21 +19,16 @@ async function loadAccountNavigation() {
     const adminNav = document.querySelector("#admin-nav");
     const ordersNav = document.querySelector("#my-orders-nav");
 
-    if (!signIn) return;
+    if (!signIn) return null;
 
     try {
         const response = await fetch("/auth/me", {
             cache: "no-store"
         });
 
-        console.log("Authentication response:", response.status);
-
-        if (!response.ok) return;
+        if (!response.ok) return null;
 
         const user = await response.json();
-
-        console.log("Signed-in user:", user);
-        console.log("User role:", user.role);
 
         signIn.hidden = true;
         signOutButton.hidden = false;
@@ -49,17 +42,38 @@ async function loadAccountNavigation() {
         }
 
         signOutButton.addEventListener("click", signOut);
+        return user;
 
     } catch (error) {
         console.error("Navigation error:", error);
+        return null;
     }
 }
+
+// Keep a guest's return destination within the public event page.
+function accountReturnPath() {
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (!next) return "";
+    try {
+        const target = new URL(next, window.location.origin);
+        if (target.origin === window.location.origin && target.pathname === "/" && /^[1-9][0-9]*$/.test(target.searchParams.get("event") || "")) {
+            return target.pathname + target.search;
+        }
+    } catch {
+        return "";
+    }
+    return "";
+}
+
 // Configure the shared form for customer signup or sign-in.
 function setupAccountForm() {
     const form = document.querySelector("#account-form");
     if (!form) return;
 
     const isSignup = window.location.pathname === "/signup";
+    const returnPath = accountReturnPath();
+    const switchLink = document.querySelector("#account-switch");
+    const returnQuery = returnPath ? `?${new URLSearchParams({next: returnPath})}` : "";
     const button = form.querySelector("button");
     const feedback = document.querySelector("#account-status");
     if (isSignup) {
@@ -71,13 +85,13 @@ function setupAccountForm() {
         form.elements.password.autocomplete = "new-password";
         form.elements.password.minLength = 8;
         button.textContent = "Create account";
-        const switchLink = document.querySelector("#account-switch");
         switchLink.textContent = "Back to sign in";
-        switchLink.href = "/login";
+        switchLink.href = "/login" + returnQuery;
     } else if (new URLSearchParams(window.location.search).has("created")) {
         feedback.textContent = "Account created. Sign in to continue.";
         feedback.hidden = false;
     }
+    if (!isSignup) switchLink.href = "/signup" + returnQuery;
     form.hidden = false;
 
     // Send credentials in the request body and navigate after success.
@@ -95,7 +109,9 @@ function setupAccountForm() {
             if (!response.ok) {
                 throw new Error(typeof account.detail === "string" ? account.detail : "Check the fields and try again.");
             }
-            const destination = isSignup ? "/login?created=1" : account.role === "admin" ? "/admin" : "/";
+            const signupQuery = new URLSearchParams({created: "1"});
+            if (returnPath) signupQuery.set("next", returnPath);
+            const destination = isSignup ? `/login?${signupQuery}` : account.role === "admin" ? "/admin" : returnPath || "/";
             window.location.assign(destination);
         } catch (error) {
             feedback.textContent = error instanceof TypeError ? "The server could not be reached. Try again." : error.message;
@@ -106,5 +122,5 @@ function setupAccountForm() {
     });
 }
 
-loadAccountNavigation();
+const accountSession = loadAccountNavigation();
 setupAccountForm();

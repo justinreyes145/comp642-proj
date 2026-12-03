@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -26,17 +27,26 @@
     <main class="container">
         <a id="back-link" class="back-link" href="/" hidden>Back to events</a>
         <h1 id="page-title">Browse events</h1>
+
         <div class="workspace">
             <aside id="filters" class="filters-panel" aria-labelledby="filters-title" hidden>
                 <h2 id="filters-title">Filters</h2>
-                <form class="filters" action="/" method="get">
+
+                <form class="filters" id="event-filters">
                     <label for="venue">Venue</label>
                     <select id="venue" name="venue">
                         <option value="">All venues</option>
                     </select>
+
+                    <label for="tag-filter">Event Tag</label>
+                    <select id="tag-filter" name="tag">
+                        <option value="">All tags</option>
+                    </select>
+
                     <button type="submit">Filter</button>
                 </form>
             </aside>
+
             <section class="event-panel" aria-labelledby="page-title">
                 <p id="status" role="status">Loading events…</p>
                 <div id="results"></div>

@@ -117,6 +117,12 @@ def list_venues(request: Request):
     with request.app.state.postgres.connection() as conn:
         return conn.execute("SELECT id, name, city FROM venues ORDER BY name, id").fetchall()
 
+@app.get("/tags", response_model=list[str])
+def list_tags(request: Request):
+    """Return all unique event tags stored in MongoDB."""
+    tags = request.app.state.event_content.distinct("tags")
+    return sorted(tags, key=str.casefold)
+
 
 @app.get("/events", response_model=list[EventSummary])
 def list_events(
@@ -132,6 +138,44 @@ def list_events(
             EVENT_SUMMARY_SQL + " WHERE events.venue_id = %s" + order_by,
             (venue_id,),
         ).fetchall()
+
+# Tag (22)
+# Find events by tag
+@app.get("/events/by-tag", response_model=list[EventSummary])
+def find_events_by_tag(
+    tag: Annotated[str, Query(min_length=1, max_length=100)],
+    request: Request,
+):
+    """Find events containing the supplied MongoDB tag."""
+
+    tag = tag.strip()
+
+    if not tag:
+        raise HTTPException(
+            status_code=422,
+            detail="Tag cannot be empty.",
+        )
+
+    # Find matching event IDs in MongoDB.
+    event_ids = request.app.state.event_content.distinct(
+        "eventId",
+        {"tags": tag},
+    )
+
+    if not event_ids:
+        return []
+
+    # Retrieve the matching event details from PostgreSQL.
+    with request.app.state.postgres.connection() as conn:
+        events = conn.execute(
+            EVENT_SUMMARY_SQL
+            + " WHERE events.id = ANY(%s)"
+            + " ORDER BY events.starts_at, events.id",
+            (event_ids,),
+        ).fetchall()
+
+    return events
+
 
 
 @app.get("/events/{event_id}", response_model=EventDetails)

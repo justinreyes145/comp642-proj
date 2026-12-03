@@ -72,21 +72,139 @@ function showEventTable(events) {
     addTable(showTrending ? "Trending events" : "Events", headers, rows);
 }
 
-// Load venue options and render the events that match the selected venue.
+// Tag (22)
+
+// Search for events using a MongoDB tag.
+async function searchByTag(tag) {
+    tag = tag.trim();
+
+    if (!tag) {
+        status.textContent = "Please enter a tag.";
+        return;
+    }
+
+    results.replaceChildren();
+    status.hidden = false;
+    status.textContent = "Searching events...";
+
+    try {
+        const url = `/events/by-tag?${new URLSearchParams({ tag })}`;
+        const events = await getJson(url);
+
+        if (events.length === 0) {
+            status.textContent = `No events found with tag "${tag}".`;
+            return;
+        }
+
+        status.textContent = `${events.length} events found with tag "${tag}".`;
+        showEventTable(events);
+
+    } catch (error) {
+        status.textContent = error.message;
+    }
+}
+
+// Tags (22)
+
+// Load available tags from the API and populate the tag dropdown.
+async function loadTagOptions() {
+    const tags = await getJson("/tags");
+    const select = document.querySelector("#tag-filter");
+
+    select.replaceChildren(new Option("All tags", ""));
+
+    for (const tag of tags) {
+        select.add(new Option(tag, tag));
+    }
+}
+
+
+// Load venue and tag options and render matching events.
 async function browseEvents() {
-    const eventUrl = selectedVenue ? `/events?${new URLSearchParams({ venue_id: selectedVenue })}` : "/events";
-    const [venues, events] = await Promise.all([getJson("/venues"), getJson(eventUrl)]);
-    const select = document.querySelector("#venue");
-    for (const venue of venues) select.add(new Option(venue.name, venue.id));
-    select.value = selectedVenue;
+    const eventUrl = selectedVenue
+        ? `/events?${new URLSearchParams({ venue_id: selectedVenue })}`
+        : "/events";
+
+    const [venues, events] = await Promise.all([
+        getJson("/venues"),
+        getJson(eventUrl),
+    ]);
+
+    await loadTagOptions();
+
+    // Populate venue dropdown.
+    const venueSelect = document.querySelector("#venue");
+
+    for (const venue of venues) {
+        venueSelect.add(new Option(venue.name, venue.id));
+    }
+
+    venueSelect.value = selectedVenue;
+
+    // Show filters.
     document.querySelector("#filters").hidden = false;
-    status.textContent = events.length === 1 ? "1 event" : `${events.length} events`;
+
+    const tagSelect = document.querySelector("#tag-filter");
+    const filterForm = document.querySelector("#event-filters");
+
+    // Apply selected filters when the Filter button is clicked.
+    filterForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const venueId = venueSelect.value;
+        const tag = tagSelect.value;
+
+        results.replaceChildren();
+        status.hidden = false;
+        status.textContent = "Loading events...";
+
+        try {
+            let matchingEvents;
+
+            if (tag) {
+                const url = `/events/by-tag?${new URLSearchParams({ tag })}`;
+                matchingEvents = await getJson(url);
+
+                // Apply venue filter as well, if selected.
+                if (venueId) {
+                    matchingEvents = matchingEvents.filter(
+                        event => String(event.venue.id) === venueId
+                    );
+                }
+            } else {
+                const url = venueId
+                    ? `/events?${new URLSearchParams({ venue_id: venueId })}`
+                    : "/events";
+
+                matchingEvents = await getJson(url);
+            }
+
+            if (matchingEvents.length === 0) {
+                status.textContent = "No matching events found.";
+                return;
+            }
+
+            status.textContent = `${matchingEvents.length} events found.`;
+            showEventTable(matchingEvents);
+
+        } catch (error) {
+            status.textContent = error.message;
+        }
+    });
+
+    // Display all events initially.
+    status.textContent = events.length === 1
+        ? "1 event"
+        : `${events.length} events`;
+
     if (events.length === 0) {
         status.textContent = "No events at this venue.";
         return;
     }
+
     showEventTable(events);
 }
+
 
 // Render the event ranking returned by the API.
 async function browseTrending() {

@@ -33,6 +33,7 @@
                 <h2 id="filters-title">Filters</h2>
 
                 <form class="filters" id="event-filters">
+
                     <label for="venue">Venue</label>
                     <select id="venue" name="venue">
                         <option value="">All venues</option>
@@ -42,13 +43,24 @@
                     <select id="tag-filter" name="tag">
                         <option value="">All tags</option>
                     </select>
-                    
+
                     <label for="speaker-filter">Speaker</label>
                     <select id="speaker-filter" name="speaker">
                         <option value="">All speakers</option>
                     </select>
 
+                    <label for="rating-filter">Minimum review rating</label>
+                    <select id="rating-filter" name="rating">
+                        <option value="">Any rating</option>
+                        <option value="5">5 stars or higher</option>
+                        <option value="4">4 stars or higher</option>
+                        <option value="3">3 stars or higher</option>
+                        <option value="2">2 stars or higher</option>
+                        <option value="1">1 star or higher</option>
+                    </select>
+
                     <button type="submit">Filter</button>
+
                 </form>
             </aside>
 

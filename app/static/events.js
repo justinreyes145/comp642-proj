@@ -164,6 +164,7 @@ async function browseEvents() {
     const tagSelect = document.querySelector("#tag-filter");
     const speakerSelect = document.querySelector("#speaker-filter");
     const filterForm = document.querySelector("#event-filters");
+    const ratingSelect = document.querySelector("#rating-filter");
 
     // Apply selected filters.
     filterForm.addEventListener("submit", async (e) => {
@@ -172,6 +173,7 @@ async function browseEvents() {
         const venueId = venueSelect.value;
         const tag = tagSelect.value;
         const speaker = speakerSelect.value;
+        const rating = ratingSelect.value;
 
         results.replaceChildren();
         status.hidden = false;
@@ -196,6 +198,20 @@ async function browseEvents() {
                 } else {
                     matchingEvents = matchingEvents.filter(event =>
                         speakerEvents.some(match => match.id === event.id)
+                    );
+                }
+            }
+
+            // Search by minimum review rating.
+            if (rating) {
+                const url = `/events/highly-rated?${new URLSearchParams({ rating })}`;
+                const ratedEvents = await getJson(url);
+
+                if (matchingEvents === null) {
+                    matchingEvents = ratedEvents;
+                } else {
+                    matchingEvents = matchingEvents.filter(event =>
+                        ratedEvents.some(match => match.id === event.id)
                     );
                 }
             }

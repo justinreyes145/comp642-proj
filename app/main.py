@@ -221,6 +221,31 @@ def list_speakers(request: Request):
     )
     return sorted(speakers, key=str.casefold)
 
+# Search high rated (24)
+
+# Find highly rated events
+@app.get("/events/highly-rated", response_model=list[EventSummary])
+def find_highly_rated_events(
+    rating: Annotated[int, Query(ge=1, le=5)],
+    request: Request,
+):
+    """Find events containing at least one review at or above the supplied rating."""
+
+    event_ids = request.app.state.event_content.distinct(
+        "eventId",
+        {"reviews.rating": {"$gte": rating}},
+    )
+
+    if not event_ids:
+        return []
+
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            EVENT_SUMMARY_SQL
+            + " WHERE events.id = ANY(%s)"
+            + " ORDER BY events.starts_at, events.id",
+            (event_ids,),
+        ).fetchall()
 
 
 @app.get("/events/{event_id}", response_model=EventDetails)

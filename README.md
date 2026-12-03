@@ -1,4 +1,4 @@
-# Event Ticketing Database Project
+# Ticket Console - Event Ticketing Database Project
 
 Members: Justin Reyes, Diego Arteaga
 

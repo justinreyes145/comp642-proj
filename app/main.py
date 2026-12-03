@@ -176,6 +176,51 @@ def find_events_by_tag(
 
     return events
 
+# Speaker search (23)
+
+# Find events by speaker
+@app.get("/events/by-speaker", response_model=list[EventSummary])
+def find_events_by_speaker(
+    speaker: Annotated[str, Query(min_length=1, max_length=100)],
+    request: Request,
+):
+    """Find events containing a speaker with the supplied name."""
+
+    speaker = speaker.strip()
+
+    if not speaker:
+        raise HTTPException(
+            status_code=422,
+            detail="Speaker name cannot be empty.",
+        )
+
+    # Search nested speaker documents in MongoDB.
+    event_ids = request.app.state.event_content.distinct(
+        "eventId",
+        {"speakers.name": speaker},
+    )
+
+    if not event_ids:
+        return []
+
+    # Retrieve matching event details from PostgreSQL.
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            EVENT_SUMMARY_SQL
+            + " WHERE events.id = ANY(%s)"
+            + " ORDER BY events.starts_at, events.id",
+            (event_ids,),
+        ).fetchall()
+
+
+@app.get("/speakers", response_model=list[str])
+def list_speakers(request: Request):
+    """Return all unique speaker names from MongoDB."""
+    speakers = request.app.state.event_content.distinct(
+        "speakers.name"
+    )
+    return sorted(speakers, key=str.casefold)
+
 
 
 @app.get("/events/{event_id}", response_model=EventDetails)

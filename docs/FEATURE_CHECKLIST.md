@@ -42,7 +42,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 Use these eight query ideas to demonstrate Part B from the GUI through the REST API. Exercise `find()` across the set.
 
 - [x] **22. Find events by tag.** Match a supplied value in the `tags` array.
-- [ ] **23. Find events by speaker.** Use dot notation to match a speaker's name inside a nested document.
+- [x] **23. Find events by speaker.** Use dot notation to match a speaker's name inside a nested document.
 - [ ] **24. Find highly rated events.** Match events with a review at or above a supplied rating using `$gte`.
 - [ ] **25. Find concerts by genre.** Match a supplied value in the `genres` array.
 - [ ] **26. Find age-appropriate concerts.** Use `$lte` to compare an age restriction with the visitor's age.

@@ -118,22 +118,39 @@ async function loadTagOptions() {
     }
 }
 
+// Speaker search (23)
+
+async function loadSpeakerOptions() {
+    const speakers = await getJson("/speakers");
+    const select = document.querySelector("#speaker-filter");
+
+    select.replaceChildren(new Option("All speakers", ""));
+
+    for (const speaker of speakers) {
+        select.add(new Option(speaker, speaker));
+    }
+}
+
+
 
 // Load venue and tag options and render matching events.
+
 async function browseEvents() {
     const eventUrl = selectedVenue
         ? `/events?${new URLSearchParams({ venue_id: selectedVenue })}`
         : "/events";
 
+    // Load initial data and dropdown options.
     const [venues, events] = await Promise.all([
         getJson("/venues"),
         getJson(eventUrl),
+        loadTagOptions(),
+        loadSpeakerOptions(),
     ]);
-
-    await loadTagOptions();
 
     // Populate venue dropdown.
     const venueSelect = document.querySelector("#venue");
+    venueSelect.replaceChildren(new Option("All venues", ""));
 
     for (const venue of venues) {
         venueSelect.add(new Option(venue.name, venue.id));
@@ -145,33 +162,46 @@ async function browseEvents() {
     document.querySelector("#filters").hidden = false;
 
     const tagSelect = document.querySelector("#tag-filter");
+    const speakerSelect = document.querySelector("#speaker-filter");
     const filterForm = document.querySelector("#event-filters");
 
-    // Apply selected filters when the Filter button is clicked.
+    // Apply selected filters.
     filterForm.addEventListener("submit", async (e) => {
         e.preventDefault();
 
         const venueId = venueSelect.value;
         const tag = tagSelect.value;
+        const speaker = speakerSelect.value;
 
         results.replaceChildren();
         status.hidden = false;
-        status.textContent = "Loading events...";
+        status.textContent = "Searching events...";
 
         try {
-            let matchingEvents;
+            let matchingEvents = null;
 
+            // Search by tag.
             if (tag) {
                 const url = `/events/by-tag?${new URLSearchParams({ tag })}`;
                 matchingEvents = await getJson(url);
+            }
 
-                // Apply venue filter as well, if selected.
-                if (venueId) {
-                    matchingEvents = matchingEvents.filter(
-                        event => String(event.venue.id) === venueId
+            // Search by speaker.
+            if (speaker) {
+                const url = `/events/by-speaker?${new URLSearchParams({ speaker })}`;
+                const speakerEvents = await getJson(url);
+
+                if (matchingEvents === null) {
+                    matchingEvents = speakerEvents;
+                } else {
+                    matchingEvents = matchingEvents.filter(event =>
+                        speakerEvents.some(match => match.id === event.id)
                     );
                 }
-            } else {
+            }
+
+            // If neither tag nor speaker is selected, load events normally.
+            if (matchingEvents === null) {
                 const url = venueId
                     ? `/events?${new URLSearchParams({ venue_id: venueId })}`
                     : "/events";
@@ -179,12 +209,21 @@ async function browseEvents() {
                 matchingEvents = await getJson(url);
             }
 
+            // Apply venue filter.
+            if (venueId) {
+                matchingEvents = matchingEvents.filter(
+                    event => String(event.venue.id) === venueId
+                );
+            }
+
             if (matchingEvents.length === 0) {
                 status.textContent = "No matching events found.";
                 return;
             }
 
-            status.textContent = `${matchingEvents.length} events found.`;
+            status.textContent =
+                `${matchingEvents.length} matching events found.`;
+
             showEventTable(matchingEvents);
 
         } catch (error) {
@@ -204,6 +243,7 @@ async function browseEvents() {
 
     showEventTable(events);
 }
+
 
 
 // Render the event ranking returned by the API.

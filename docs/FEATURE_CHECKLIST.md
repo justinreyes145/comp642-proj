@@ -4,7 +4,7 @@ Use this list to pick the next piece of work. Add your name beside an open item 
 
 Keep item numbers stable so dependency references stay accurate.
 
-PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, and payments. MongoDB's `event_content` collection owns flexible event content and reviews. Redis stores cached event details, trending scores, and sessions.
+PostgreSQL owns accounts, venues, event categories and other core event fields, ticket inventory, orders, and payments. MongoDB's `event_content` collection owns shared and category-specific event content and reviews. Redis stores cached event details, trending scores, and sessions.
 
 ## Customer features
 
@@ -16,6 +16,8 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [x] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
 - [x] **07. View My Orders.** Show the tickets purchased by the signed-in customer. Covers order history and Part A, SQL Query 2. (depends on item 05)
 - [x] **08. Post an event review.** Append the rating and comment to the matching MongoDB `event_content.reviews` array, using the signed-in customer's PostgreSQL ID as `userId`. Show the saved review on the event page. Covers event reviews and a Part B update. (depends on items 05 and 34)
+- [ ] **43. Filter Browse by event category.** Put Category beside Venue and load category choices from PostgreSQL. Keep tag, minimum review rating, and age eligibility available across categories. Show the extra filters in the table below when a supported category is selected. Clear filters that do not apply when the category changes, keep the shared selections, and restore the applied search when returning from an event. Combine the SQL category and venue with MongoDB content matches through the REST API. Covers browsing the event types in the application scenario. (depends on items 02 and 42)
+- [ ] **44. Show details for different event types.** Display shared information and the applicable fields from the table below when present. Show a projected schedule when an event has one, regardless of category. A new or unconfigured category uses shared content, tickets, and reviews. Covers event details across the application scenario. (depends on items 03, 29, and 42)
 
 ## Admin features
 
@@ -28,6 +30,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [x] **15. Show top customers.** Rank customers by the total ticket quantity across their paid orders. Covers Part A, SQL Query 6.
 - [x] **16. Filter events by sales threshold.** In the Tickets sold by event tab, show events whose paid ticket counts strictly exceed a number entered by the admin. Covers Part A, SQL Query 7. (depends on item 13)
 - [x] **17. Show monthly revenue.** Sum recorded ticket payments by their Pacific calendar month and show the latest month first. Covers Part A, SQL Query 8.
+- [ ] **45. Edit category-specific event content.** Show the shared fields and the applicable fields from the table below when an admin creates or edits an event. Store the category in PostgreSQL and its searchable content in MongoDB. Preserve reviews and existing content when saving or switching categories, and invalidate cached event details after successful writes. Covers management of the event types in the application scenario. (depends on items 10, 34, and 42)
 
 ## PostgreSQL design and query coverage
 
@@ -37,19 +40,37 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 ## MongoDB design and query coverage
 
 - [x] **21. Model and seed flexible event content.** Store conferences with schedules and speakers and concerts with performers and genres in `event_content`. The seed uses `insertMany()`, and the collection has a unique `eventId` index. Covers the Part B model and provides examples for the insert and indexing demonstrations.
+- [ ] **42. Extend the event content model and fixtures.** Specify the optional shared and category-specific fields below. Seed concert, conference, sporting, university, workshop, and community examples with linked PostgreSQL and MongoDB records. Preserve existing event IDs and reviews, and make the new fixtures and any required content changes available on existing Docker volumes. Covers the range of event types in the application scenario and the Part B document model. (depends on items 19 and 21)
 
-Use these eight query ideas to demonstrate Part B from the GUI through the REST API. Exercise `find()` across the set.
+### Category-specific content
+
+Use the selected PostgreSQL category to determine which fields to show in Browse and the admin editor. The same fields can appear on the event detail page when populated. **All categories** and unconfigured categories use the shared filters. Descriptions, tags, reviews, and optional schedules remain available across categories. Age eligibility uses an explicitly recorded minimum age. A value of zero means all ages. An omitted value means the event's age policy is unlisted.
+
+| Event category | Additional searchable content |
+| --- | --- |
+| Concert | Genre, performer |
+| Conference | Speaker, organization, topic |
+| Sporting event | Sport, team |
+| Workshop | Skill level, equipment provided |
+| University event | Host organization, audience |
+| Community event | Host organization, audience |
+
+Verify the category behavior by creating a workshop in the admin editor, finding it by category and skill level in Browse, and opening its details. Switch to Sporting event and verify the workshop filters clear.
+
+### MongoDB query and operation coverage
+
+Part B requires at least eight meaningful MongoDB queries and demonstration of the listed operations. The outline's query ideas are examples. The items below track the current coverage from the GUI through the REST API. Keep the required operator coverage as the category filters evolve. The PostgreSQL category filter supports discovery separately from the MongoDB queries.
 
 - [x] **22. Find events by tag.** Match a supplied value in the `tags` array.
 - [x] **23. Find events by speaker.** Use dot notation to match a speaker's name inside a nested document.
 - [x] **24. Find highly rated events.** Match events with a review at or above a supplied rating using `$gte`.
 - [x] **25. Find concerts by genre.** Match a supplied value in the `genres` array.
 - [x] **26. Find age-appropriate concerts.** Use `$lte` to compare an age restriction with the visitor's age.
-- [ ] **27. Find events by either tag or genre.** Use `$or` to combine the two filters.
-- [ ] **28. Find events by speaker organization and topic.** Use `$elemMatch` to require both conditions on the same speaker.
-- [ ] **29. Show a compact event schedule.** Use projection to return only the schedule fields for a selected event.
-- [ ] **30. Demonstrate writes.** Insert an event content document, update a document or embedded review, and delete a disposable demo document. Covers the Part B write operations.
-- [ ] **31. Demonstrate indexing.** Show the collection's unique `eventId` index and the lookup it supports. Covers the Part B indexing demonstration. (depends on item 21)
+- [x] **27. Find events by either tag or genre.** Use `$or` to combine the two filters in Browse.
+- [x] **28. Find events by speaker organization and topic.** Use `$elemMatch` to require both conditions on the same speaker.
+- [x] **29. Show a compact event schedule.** Use projection to return only the time, session, and room fields for the selected event.
+- [x] **30. Demonstrate writes.** Use the event editor and customer reviews to demonstrate insert and update operations. The README shows a disposable MongoDB document that can be inserted, updated, and deleted in one demonstration. Covers the Part B write operations.
+- [x] **31. Demonstrate indexing.** Use the README lookup and explain plan to show the collection's unique `eventId` index. Covers the Part B indexing demonstration. (depends on item 21)
 
 ## Redis and application integration
 
@@ -61,8 +82,8 @@ Use these eight query ideas to demonstrate Part B from the GUI through the REST 
 
 ## Milestones and final submission
 
-- [ ] **37. Project proposal.** Prepare about two pages with the problem, requirements, planned data and use cases for each database, and an initial architecture diagram. Covers Milestone 1.
-- [ ] **38. Database design package.** Include the full ER diagram, relational schema, MongoDB document model and samples, Redis key design, updated architecture diagram, and a brief rationale for each model. Covers Milestone 2.
+- [ ] **37. Problem statement and proposed solution.** Fold the Milestone 1 problem, requirements, proposed data and use cases for each database, and initial architecture diagram into the final report's introduction and architecture discussion.
+- [ ] **38. Database design.** Include the Milestone 2 ER diagram, relational schema, MongoDB document model with samples from different categories, Redis key design, updated architecture diagram, and rationale in the final report's design sections.
 - [ ] **39. Architecture analysis.** Explain why each database fits its role, why PostgreSQL and MongoDB remain the systems of record for cached data, what complexity three stores add, and what a single-database design would simplify or give up. Covers the six architecture questions.
-- [ ] **40. Final report.** Assemble the design, original architecture diagram, integration, transaction rationale, experiment results, tradeoffs, challenges, and conclusions. The outline recommends 10–15 pages excluding code and appendices. (depends on items 06, 36, 38, and 39)
-- [ ] **41. Presentation and live demo.** Prepare a 20-minute walkthrough plus about five minutes for questions. Show the app capabilities, queries, diagrams, design decisions, performance results, and lessons learned. (depends on the required app features and queries, plus items 36 and 38)
+- [ ] **40. Final report.** Assemble the submitted report with the milestone content, integration, transaction rationale, experiment results, tradeoffs, challenges, and conclusions. The outline recommends 10–15 pages excluding code and appendices. (depends on items 06, 36, 37, 38, and 39)
+- [ ] **41. Presentation and live demo.** Prepare a 20-minute walkthrough plus about five minutes for questions. Show the app capabilities across categories, queries, diagrams, design decisions, performance results, and lessons learned. (depends on the required app features and queries, plus items 36, 38, 43, 44, and 45)

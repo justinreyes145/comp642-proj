@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
@@ -31,6 +32,13 @@ class EventRevenueRow(BaseModel):
 
     event_id: int
     event_title: str
+    ticket_revenue: Decimal
+
+
+class MonthlyRevenueRow(BaseModel):
+    """Report ticket revenue for one Pacific calendar month."""
+
+    month: date
     ticket_revenue: Decimal
 
 
@@ -109,6 +117,22 @@ def list_revenue_by_event(request: Request, response: Response, _admin: AdminUse
             LEFT JOIN payments ON payments.order_id = order_items.order_id
             GROUP BY events.id, events.title
             ORDER BY events.title, events.id
+            """
+        ).fetchall()
+
+
+@router.get("/monthly-revenue", response_model=list[MonthlyRevenueRow])
+def list_monthly_revenue(request: Request, response: Response, _admin: AdminUser):
+    """Sum recorded payment amounts by the month in which they were paid."""
+    response.headers["Cache-Control"] = "no-store"
+    with request.app.state.postgres.connection() as conn:
+        return conn.execute(
+            """
+            SELECT date_trunc('month', paid_at AT TIME ZONE 'America/Los_Angeles')::date AS month,
+                   SUM(amount) AS ticket_revenue
+            FROM payments
+            GROUP BY month
+            ORDER BY month DESC
             """
         ).fetchall()
 

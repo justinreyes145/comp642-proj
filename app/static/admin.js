@@ -1,4 +1,6 @@
 const adminDollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+// Keep the calendar month from the API fixed across browser time zones.
+const adminMonth = new Intl.DateTimeFormat("en-US", {month: "long", year: "numeric", timeZone: "UTC"});
 const adminTabs = Array.from(document.querySelectorAll("#admin-report-tabs [role='tab']"));
 
 // Show the selected report and keep it in the keyboard tab order.
@@ -116,6 +118,18 @@ loadAdminTable({
     emptyMessage: "No events have been added.",
     label: "ticket revenue",
     formatters: {ticket_revenue: adminDollars.format},
+});
+
+loadAdminTable({
+    section: "monthly-revenue",
+    path: "/admin/monthly-revenue",
+    fields: ["month", "ticket_revenue"],
+    emptyMessage: "No ticket payments have been recorded.",
+    label: "monthly revenue",
+    formatters: {
+        month: (month) => adminMonth.format(new Date(month)),
+        ticket_revenue: adminDollars.format,
+    },
 });
 
 loadAdminTable({

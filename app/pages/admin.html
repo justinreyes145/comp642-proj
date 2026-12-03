@@ -6,7 +6,7 @@
     <title>Admin dashboard | Event Ticketing</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script src="/static/auth.js" defer></script>
-    <script src="/static/admin.js" defer></script>
+    <script src="/static/admin.js?v=2" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -27,6 +27,7 @@
             <button id="inventory-tab" type="button" role="tab" aria-selected="true" aria-controls="inventory-panel">Ticket inventory</button>
             <button id="sales-by-event-tab" type="button" role="tab" aria-selected="false" aria-controls="sales-by-event-panel" tabindex="-1">Tickets sold by event</button>
             <button id="revenue-by-event-tab" type="button" role="tab" aria-selected="false" aria-controls="revenue-by-event-panel" tabindex="-1">Ticket revenue by event</button>
+            <button id="monthly-revenue-tab" type="button" role="tab" aria-selected="false" aria-controls="monthly-revenue-panel" tabindex="-1">Monthly revenue</button>
             <button id="top-customers-tab" type="button" role="tab" aria-selected="false" aria-controls="top-customers-panel" tabindex="-1">Top customers</button>
         </div>
         <div class="workspace">
@@ -85,6 +86,22 @@
                     </table>
                 </div>
                 <noscript>Enable JavaScript to view ticket revenue.</noscript>
+            </section>
+            <section id="monthly-revenue-panel" class="event-panel" role="tabpanel" aria-labelledby="monthly-revenue-tab" tabindex="0" hidden>
+                <h2 id="monthly-revenue-title">Monthly revenue</h2>
+                <p id="monthly-revenue-status" role="status">Loading monthly revenue…</p>
+                <div id="monthly-revenue-table" class="table-wrap" hidden>
+                    <table aria-labelledby="monthly-revenue-title">
+                        <thead>
+                            <tr>
+                                <th scope="col">Month (Pacific)</th>
+                                <th scope="col">Ticket revenue</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monthly-revenue-rows"></tbody>
+                    </table>
+                </div>
+                <noscript>Enable JavaScript to view monthly revenue.</noscript>
             </section>
             <section id="top-customers-panel" class="event-panel" role="tabpanel" aria-labelledby="top-customers-tab" tabindex="0" hidden>
                 <h2 id="top-customers-title">Top customers</h2>

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="650" viewBox="0 0 1000 650" role="img" aria-labelledby="title desc">
+  <title id="title">Ticket Console system architecture</title>
+  <desc id="desc">A browser connects to a Python FastAPI application over HTTP. Within a local Docker Compose environment, the application communicates with PostgreSQL, MongoDB and Redis, each with a separate storage volume.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#475569"/></marker><marker id="arrow-start" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M10 0 L0 5 L10 10 Z" fill="#475569"/></marker>
+    <style>
+      text {font-family:"Times New Roman",Tinos,"Liberation Serif",serif;fill:#17212f;}
+      .head {font-size:23px;font-weight:bold;text-anchor:middle;}
+      .body {font-size:18px;text-anchor:middle;}
+      .small {font-size:16px;text-anchor:middle;fill:#475569;}
+      .edge {stroke:#475569;stroke-width:2;fill:none;marker-start:url(#arrow-start);marker-end:url(#arrow);}
+      .label {font-size:16px;fill:#475569;}
+      .volume {fill:#f8fafc;stroke:#94a3b8;stroke-width:1.5;}
+    </style>
+  </defs>
+  <rect width="1000" height="650" fill="#ffffff"/>
+  <g id="client">
+    <rect x="320" y="16" width="360" height="94" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6"/>
+    <text x="500" y="45" class="head">Ticket Console</text>
+    <text x="500" y="70" class="body">Browser interface</text>
+    <text x="500" y="94" class="small">Visitors, customers and administrators</text>
+  </g>
+  <g id="deployment">
+    <rect x="15" y="142" width="970" height="492" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="8 5"/>
+    <text x="32" y="170" class="label" font-weight="bold">Local Docker Compose environment</text>
+  </g>
+  <g id="application">
+    <rect x="320" y="195" width="360" height="112" rx="8" fill="#e8eef6" stroke="#64748b" stroke-width="1.6"/>
+    <text x="500" y="224" class="head">Python / FastAPI</text>
+    <text x="500" y="250" class="body">Application logic and REST API</text>
+    <text x="500" y="273" class="small">Authentication and authorization</text>
+    <text x="500" y="294" class="small">Cross-DB coordination</text>
+  </g>
+  <g id="connections">
+    <path d="M500 111 V194" class="edge"/>
+    <rect x="514" y="122" width="65" height="23" fill="white"/><text x="520" y="139" class="label">HTTP</text>
+    <path d="M390 308 V344 H180 V381" class="edge"/>
+    <path d="M500 308 V381" class="edge"/>
+    <path d="M610 308 V344 H820 V381" class="edge"/>
+  </g>
+  <g id="postgresql">
+    <rect x="40" y="382" width="280" height="166" rx="8" fill="#eaf2fa" stroke="#48749a" stroke-width="1.7"/>
+    <text x="180" y="411" class="head">PostgreSQL</text>
+    <text x="180" y="436" class="small">Relational DB</text>
+    <text x="180" y="464" class="body">Users, events, venues</text>
+    <text x="180" y="486" class="body">Ticket types and inventory</text>
+    <text x="180" y="508" class="body">Orders, items and payments</text>
+    <text x="180" y="533" class="small" font-weight="bold">System of record</text>
+    <path d="M180 548 V567" stroke="#64748b" stroke-width="1.5"/>
+    <rect x="65" y="568" width="230" height="43" rx="5" class="volume"/>
+    <text x="180" y="595" class="small">postgres_data volume</text>
+  </g>
+  <g id="mongodb">
+    <rect x="360" y="382" width="280" height="166" rx="8" fill="#edf5ee" stroke="#55815d" stroke-width="1.7"/>
+    <text x="500" y="411" class="head">MongoDB</text>
+    <text x="500" y="436" class="small">Document DB</text>
+    <text x="500" y="464" class="body">Event-specific content</text>
+    <text x="500" y="486" class="body">Nested documents and arrays</text>
+    <text x="500" y="508" class="body">User reviews</text>
+    <text x="500" y="533" class="small" font-weight="bold">System of record</text>
+    <path d="M500 548 V567" stroke="#64748b" stroke-width="1.5"/>
+    <rect x="385" y="568" width="230" height="43" rx="5" class="volume"/>
+    <text x="500" y="595" class="small">mongo_data volume</text>
+  </g>
+  <g id="redis">
+    <rect x="680" y="382" width="280" height="166" rx="8" fill="#faeeee" stroke="#aa6460" stroke-width="1.7"/>
+    <text x="820" y="411" class="head">Redis</text>
+    <text x="820" y="436" class="small">In-memory key-value DB</text>
+    <text x="820" y="464" class="body">Cached event information</text>
+    <text x="820" y="486" class="body">Trending event rankings</text>
+    <text x="820" y="508" class="body">User sessions</text>
+    <text x="820" y="533" class="small" font-weight="bold">Cache and runtime data</text>
+    <path d="M820 548 V567" stroke="#64748b" stroke-width="1.5"/>
+    <rect x="705" y="568" width="230" height="43" rx="5" class="volume"/>
+    <text x="820" y="595" class="small">redis_data volume</text>
+  </g>
+</svg>

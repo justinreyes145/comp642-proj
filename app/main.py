@@ -3,6 +3,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
@@ -18,7 +19,8 @@ from decimal import Decimal
 
 from .admin import router as admin_router
 from .auth import AdminUser, CustomerUser, router as auth_router, seed_demo_admin
-from .models import EventDetails, EventSummary, PurchaseRequest, TrendingEvent, Venue, CustomerOrder
+from .models import (EventDetails, EventSummary, PurchaseRequest, TrendingEvent, 
+                     Venue, CustomerOrder, ReviewRequest)
 
 STATIC_DIR = Path(__file__).with_name("static")
 PAGES_DIR = Path(__file__).with_name("pages")
@@ -180,6 +182,68 @@ def event_details(
         pipe.execute()
     response.headers["X-Event-Cache"] = "MISS"
     return event
+
+
+# Reviews (8)
+
+# Event reviews
+@app.post("/events/{event_id}/reviews", status_code=201)
+def create_event_review(
+    event_id: Annotated[int, PathParam(ge=1, le=MAX_DATABASE_ID)],
+    review: ReviewRequest,
+    request: Request,
+    user: CustomerUser,
+):
+    """Add a customer review to an event."""
+
+    # Check that the event exists in PostgreSQL.
+    with request.app.state.postgres.connection() as conn:
+        event = conn.execute(
+            "SELECT id FROM events WHERE id = %s",
+            (event_id,),
+        ).fetchone()
+
+    if event is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found.",
+        )
+
+    # Create the review using the authenticated customer's ID.
+    new_review = {
+        "userId": user.id,
+        "rating": review.rating,
+        "comment": review.comment,
+        "createdAt": datetime.now(timezone.utc),
+    }
+
+    # Append the review to the matching MongoDB document.
+    result = request.app.state.event_content.update_one(
+        {"eventId": event_id},
+        {"$push": {"reviews": new_review}},
+    )
+
+    if result.matched_count == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Event content not found.",
+        )
+
+    # Clear cached event details so the new review appears immediately.
+    try:
+        invalidate_event(request.app.state.redis, event_id)
+    except RedisError:
+        logger.warning(
+            "Could not invalidate event %s cache after review submission",
+            event_id,
+            exc_info=True,
+        )
+
+    return {
+        "message": "Review submitted successfully.",
+        "review": new_review,
+    }
+
 
 
 @app.get("/trending", response_model=list[TrendingEvent])

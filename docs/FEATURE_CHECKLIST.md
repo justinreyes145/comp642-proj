@@ -15,7 +15,7 @@ PostgreSQL owns accounts, venues, core event fields, ticket inventory, orders, a
 - [x] **05. Add a customer role check.** Share a `CustomerUser` dependency for purchases, personal order history, and reviews. Supports the agreed customer permissions. (depends on item 01)
 - [x] **06. Buy tickets.** Let a signed-in customer choose tickets and complete a simulated payment. Write the order, order items, payment, and inventory change in one transaction. Demonstrate that a failed purchase rolls back. Covers ticket purchases and the Part A transaction requirement. (depends on items 05 and 34)
 - [x] **07. View My Orders.** Show the tickets purchased by the signed-in customer. Covers order history and Part A, SQL Query 2. (depends on item 05)
-- [ ] **08. Post an event review.** Append the rating and comment to the matching MongoDB `event_content.reviews` array, using the signed-in customer's PostgreSQL ID as `userId`. Show the saved review on the event page. Covers event reviews and a Part B update. (depends on items 05 and 34)
+- [x] **08. Post an event review.** Append the rating and comment to the matching MongoDB `event_content.reviews` array, using the signed-in customer's PostgreSQL ID as `userId`. Show the saved review on the event page. Covers event reviews and a Part B update. (depends on items 05 and 34)
 
 ## Admin features
 

@@ -237,9 +237,71 @@ async function viewEvent() {
             results.append(element("p", content.ageRestriction ? `Ages ${content.ageRestriction} and up` : "All ages"));
         }
     }
+
+    // Display existing reviews (8)
     addSection("Reviews", ["Rating", "Comment"], (content.reviews || []).map((review) => [
-        `${review.rating}/5`, review.comment,
+        `${review.rating}/5`,
+        review.comment,
     ]), "No reviews yet.");
+
+    // Review submission form.
+    results.append(element("h2", "Leave a Review"));
+
+    const form = element("form");
+    form.className = "review-form";
+
+    const ratingLabel = element("label", "Rating: ");
+    const rating = element("select");
+    rating.required = true;
+
+    for (let i = 5; i >= 1; i--) {
+        rating.add(new Option(`${i}/5`, i));
+    }
+
+    ratingLabel.append(rating);
+
+    const commentLabel = element("label", "Comment: ");
+    const comment = element("textarea");
+    comment.required = true;
+    comment.maxLength = 1000;
+    comment.placeholder = "Share your experience...";
+    commentLabel.append(comment);
+
+    const submit = element("button", "Submit Review");
+    submit.type = "submit";
+
+    const message = element("p");
+    message.setAttribute("aria-live", "polite");
+
+    form.append(ratingLabel, commentLabel, submit, message);
+
+    form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        submit.disabled = true;
+        message.textContent = "Submitting review...";
+
+        try {
+            await submitReview(
+                eventId,
+                Number(rating.value),
+                comment.value.trim()
+            );
+
+            message.textContent = "Review submitted successfully!";
+
+            // Reload event details to show the newly saved review.
+            results.replaceChildren();
+            await viewEvent();
+
+        } catch (error) {
+            message.textContent = error.message;
+            submit.disabled = false;
+        }
+    });
+
+    results.append(form);
+
     status.hidden = true;
 }
 
@@ -275,5 +337,36 @@ async function loadPage() {
         status.textContent = error instanceof TypeError ? "Event data could not be loaded. Try refreshing the page." : error.message;
     }
 }
+
+// Reviews (8)
+// Submit a review for an event.
+async function submitReview(eventId, rating, comment) {
+    const response = await fetch(
+        `/events/${encodeURIComponent(eventId)}/reviews`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                rating,
+                comment,
+            }),
+        }
+    );
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => null);
+
+        throw new Error(
+            typeof error?.detail === "string"
+                ? error.detail
+                : "Could not submit review."
+        );
+    }
+
+    return response.json();
+}
+
 
 loadPage();

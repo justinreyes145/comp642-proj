@@ -82,9 +82,57 @@ p { margin: .5rem 0 1rem; }
 
 .filter-options input[type="checkbox"] { min-height: 0; }
 
-.demo-tools { margin-block: .55rem; }
+.event-ticket-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    border-block: 1px solid var(--line);
+}
 
-.demo-tools button { margin-top: .35rem; }
+.event-ticket { padding-block: .55rem; }
+
+.event-ticket + .event-ticket { border-top: 1px solid var(--line); }
+
+.event-ticket-row, .event-ticket-summary, .event-ticket-actions, .review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+}
+
+.event-ticket-row { justify-content: space-between; }
+
+.event-ticket-summary { flex: 1 1 10rem; min-width: 0; }
+
+.event-ticket-summary h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+
+.event-ticket-stock { color: var(--muted); }
+
+.event-ticket-actions label { display: flex; align-items: center; gap: .35rem; }
+
+.event-ticket-actions input { width: 3.75rem; }
+
+.demo-tools { align-self: center; }
+
+.demo-tools[open] { flex-basis: 100%; }
+
+.demo-tools button { margin: .35rem 0 0; }
+
+.event-ticket .purchase-status, .review-actions p { margin: 0; }
+
+.event-ticket .purchase-status:not(:empty) { margin-top: .35rem; }
+
+.review-form {
+    display: grid;
+    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
+    align-items: start;
+    gap: .65rem 1rem;
+    max-width: 42rem;
+}
+
+.review-form textarea { width: 100%; resize: vertical; }
+
+.review-actions { grid-column: 1 / -1; }
 
 .event-panel { min-width: 0; padding: clamp(.75rem, 2.5vw, 1.5rem); border: 4px solid var(--primary); }
 
@@ -222,6 +270,20 @@ nav .nav-action, nav .nav-action:hover {
 
 .event-editor-wide { grid-column: 1 / -1; }
 
+.category-content-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+.category-content-field legend { padding: 0; margin-bottom: .5rem; }
+
+.category-editor-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: .5rem;
+    margin-bottom: .75rem;
+}
+
+.category-editor-row .account-field { flex: 1 1 10rem; }
+
 .event-editor textarea { width: 100%; resize: vertical; }
 
 .account-status { color: var(--muted); }
@@ -260,4 +322,6 @@ td a { font-weight: 650; text-underline-offset: .15em; }
     .event-list-desktop { display: none; }
     .event-list-mobile { display: block; margin-top: .25rem; color: var(--muted); }
     .event-editor-fields { grid-template-columns: minmax(0, 1fr); }
+    .review-form { grid-template-columns: minmax(0, 1fr); }
+    .review-form select { width: fit-content; }
 }

@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Event editor | Event Ticketing Admin</title>
-    <link rel="stylesheet" href="/static/styles.css?v=4">
+    <link rel="stylesheet" href="/static/styles.css?v=6">
     <script src="/static/auth.js" defer></script>
-    <script src="/static/admin-event-editor.js?v=2" type="module"></script>
+    <script src="/static/event-categories.js?v=1" defer></script>
+    <script src="/static/admin-event-editor.js?v=3" type="module"></script>
 </head>
 <body>
     <header class="site-header">
@@ -43,7 +44,8 @@
                             <input name="title" required maxlength="160">
                         </label>
                         <label class="account-field">Category
-                            <input name="category" required maxlength="80">
+                            <input name="category" list="event-category-options" required maxlength="80">
+                            <datalist id="event-category-options"></datalist>
                         </label>
                         <label class="account-field">Start date and time (Pacific)
                             <input name="starts_at" type="datetime-local" step="1" required>
@@ -66,6 +68,7 @@
                         <label class="account-field event-editor-wide">Tags (comma separated)
                             <input name="tags" maxlength="2020">
                         </label>
+                        <div id="event-content-fields" class="event-editor-fields event-editor-wide"></div>
                     </fieldset>
                     <button id="save-event-content" type="submit" hidden>Save public content</button>
                 </form>

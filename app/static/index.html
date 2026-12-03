@@ -5,9 +5,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Event Ticketing</title>
-    <link rel="stylesheet" href="/static/styles.css?v=5">
+    <link rel="stylesheet" href="/static/styles.css?v=8">
     <script src="/static/auth.js?v=2" defer></script>
-    <script src="/static/events.js?v=2" defer></script>
+    <script src="/static/event-categories.js?v=1" defer></script>
+    <script src="/static/events.js?v=4" defer></script>
 </head>
 <body>
     <header class="site-header">
@@ -37,6 +38,11 @@
                     <select id="venue" name="venue_id">
                         <option value="">All venues</option>
                     </select>
+                    <label for="category-filter">Category</label>
+                    <select id="category-filter" name="category">
+                        <option value="">All categories</option>
+                    </select>
+                    <div id="category-filters" class="filters" hidden></div>
                     <details id="more-filters">
                         <summary>More filters</summary>
                         <div class="filters filter-options">
@@ -44,21 +50,6 @@
                             <select id="tag-filter" name="tag">
                                 <option value="">All tags</option>
                             </select>
-                            <label for="genre-filter">Concert genre</label>
-                            <select id="genre-filter" name="genre">
-                                <option value="">All genres</option>
-                            </select>
-                            <label><input type="checkbox" name="tag_or_genre" value="true"> Match either tag or genre</label>
-
-                            <label for="speaker-filter">Speaker</label>
-                            <select id="speaker-filter" name="speaker">
-                                <option value="">All speakers</option>
-                            </select>
-                            <label for="organization-filter">Speaker organization</label>
-                            <input id="organization-filter" name="speaker_organization" maxlength="100">
-                            <label for="topic-filter">Speaker topic</label>
-                            <input id="topic-filter" name="speaker_topic" maxlength="100">
-
                             <label for="rating-filter">Minimum review rating</label>
                             <select id="rating-filter" name="rating">
                                 <option value="">Any rating</option>
@@ -68,8 +59,9 @@
                                 <option value="2">2 stars or higher</option>
                                 <option value="1">1 star or higher</option>
                             </select>
-                            <label for="age-filter">Your age (concerts)</label>
-                            <input id="age-filter" type="number" name="age" min="0" max="120">
+                            <label for="age-filter">Your age</label>
+                            <input id="age-filter" type="number" name="age" min="0" max="120" aria-describedby="age-filter-hint">
+                            <small id="age-filter-hint">Shows events with a stated age policy.</small>
                         </div>
                     </details>
                     <div class="admin-actions">

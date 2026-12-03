@@ -11,8 +11,8 @@ services:
     depends_on:
       postgres-migrate:
         condition: service_completed_successfully
-      mongo:
-        condition: service_healthy
+      mongo-migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -55,6 +55,8 @@ services:
       - /migrations/001_accounts.sql
       - -f
       - /migrations/002_event_title_search.sql
+      - -f
+      - /migrations/003_event_categories.sql
     depends_on:
       postgres:
         condition: service_healthy
@@ -73,6 +75,15 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  mongo-migrate:
+    image: mongo:8.0
+    volumes:
+      - ./db/mongo/migrations:/migrations:ro
+    command: ["mongosh", "mongodb://mongo:27017/ticketing", "--quiet", "--file", "/migrations/001_event_categories.js"]
+    depends_on:
+      mongo:
+        condition: service_healthy
 
   redis:
     image: redis:7.4

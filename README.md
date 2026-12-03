@@ -17,9 +17,9 @@ docker compose ps
 
 Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. The [REST API docs](http://127.0.0.1:8000/docs) are available in the same app. Set `APP_PORT` before starting Compose if the default port is in use and open the corresponding localhost URL.
 
-On a fresh start, PostgreSQL and MongoDB apply the numbered migration files in their `init` directories in order. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
+On fresh volumes, PostgreSQL and MongoDB run the numbered initialization files in their `init` directories. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
-The `postgres-migrate` service applies the account and event title search migrations to fresh and existing PostgreSQL volumes before the app starts. The app then creates the demo admin if the account is absent.
+The `postgres-migrate` and `mongo-migrate` services apply migrations and add category fixtures before the app starts. Running `docker compose up -d --build --wait` applies the category upgrade to existing volumes and preserves existing event content, reviews, and ticket inventory. The app then creates the demo admin if the account is absent.
 
 | Service | Local connection |
 | --- | --- |
@@ -45,6 +45,8 @@ In **Ticket types**, use **Add ticket type** or select **Edit** on an existing r
 
 ## Browse events and check the cache
 
+**Category** filters PostgreSQL's event list and shows the matching content filters. For example, choose **Sporting event** to reveal **Sport** and **Team**, or **Workshop** to reveal **Skill level** and **Equipment provided**. Shared tag, rating, and age filters are under **More filters**. A custom category still supports venue, the shared filters, tickets, and reviews.
+
 1. Select **Valley Conference Center** in the venue filter and select **Filter**. The list shows events `105` and `106`.
 2. Open **AI and Data Science Conference**. Check the available ticket counts, speakers, schedule, and reviews.
 3. Reload the event and open **Trending**. Both detail views count toward the ranking. Listing or filtering events leaves their view counts unchanged.
@@ -63,11 +65,17 @@ The 60-second TTL bounds how long cached details can lag behind the databases du
 
 Sign in as a customer, open an event, and buy a ticket. Follow **View order** to see the recorded unit price. Open **Demo tools** on an available ticket to simulate a declined payment. The order count and remaining stock stay the same after the decline. The purchase API expects `expected_unit_price` alongside the ticket type and quantity. If the price or stock has changed, the API responds with the current values so the customer can review them before retrying.
 
+### Verify a category end to end
+
+1. As an admin, select **New event**, enter `workshop` for Category, and set **Skill level** to **Intermediate**. Set a minimum age if it applies, then use **Add schedule entry** to add an activity. Create the event and add a ticket type.
+2. In Browse, select **Workshop** and **Intermediate**, then apply the filters. Open the event and check its workshop details and projected schedule. Go back to Browse and switch to **Sporting event**. Sport and Team should replace the workshop filters.
+3. Sign in as a customer and buy a workshop ticket to confirm the same checkout and order history work for this category.
+
 ## Demonstrate the MongoDB queries and operations
 
-Under **Browse → More filters**, select tag **AI** and genre **Jazz**, enable **Match either tag or genre**, and apply. The result includes events `105` and `206`. Clear the filters and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. On event `105` select **Show schedule** to request the projected time, session, and room fields.
+In **Browse**, select category **Concert**, genre **Jazz**, and tag **Local Artists** under **More filters**. Enable **Match either tag or genre**, then apply. The results are events `205` and `206`. Clear the filters, choose **Conference**, and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. On event `105` select **Show schedule** to request the projected time, activity, and location fields.
 
-The same demos run through `GET /events?tag=AI&genre=Jazz&tag_or_genre=true`, `GET /events?speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to return their summaries. The venue-only view queries PostgreSQL directly.
+The same demos run through `GET /events?category=concert&tag=Local+Artists&genre=Jazz&tag_or_genre=true`, `GET /events?category=conference&speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to apply category and venue and return the summaries. A search using only category or venue queries PostgreSQL directly.
 
 To show MongoDB writes, create an event from the admin **Events** page and edit its public description or tags. You can also submit a review from a customer account. For a standalone insert, update, and delete demo, open `docker compose exec mongo mongosh --quiet ticketing` and run the following block. The temporary document has a negative event ID reserved for this example, and the delete targets the document created by the block.
 
@@ -95,8 +103,12 @@ PostgreSQL assigns event and user IDs. MongoDB uses the same numeric IDs in `eve
 | `106` | Open Source and Cloud Conference | Conference |
 | `205` | Valley Sound Live | Concert |
 | `206` | Jazz in the Park | Concert |
+| `305` | Valley Soccer Cup | Sporting event |
+| `405` | Campus Discovery Day | University event |
+| `505` | Intro to Printmaking | Workshop |
+| `605` | Neighborhood Garden Day | Community event |
 
-Seed users have IDs `201` through `204`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. If you add a shared event fixture, add it to both seed files with the same ID. Keep the event title in the relational seed and the flexible content in the MongoDB seed.
+Seed users have IDs `201` through `204`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. When adding a fixture through migrations, use the same event ID in both databases. Store the title and category in PostgreSQL and the flexible event content in MongoDB.
 
 The fixtures include two events at one venue, repeat customers, orders spanning three months, and an event with no sales or reviews. The relational seed records one simulated payment per order and derives starting inventory from the order items. Ticket and payment amounts are in USD.
 
@@ -108,7 +120,7 @@ docker compose exec -T mongo mongosh --quiet ticketing --eval "db.event_content.
 docker compose exec -T redis redis-cli ping
 ```
 
-PostgreSQL and MongoDB should both show event IDs `105`, `106`, `205`, and `206`. Redis should return `PONG`. The application will populate Redis through event views.
+PostgreSQL and MongoDB should both show the eight fixture IDs above, plus any events added through the app. Redis should return `PONG`. The application will populate Redis through event views.
 
 ## Rebuild the demo data
 

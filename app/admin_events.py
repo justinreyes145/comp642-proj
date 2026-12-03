@@ -8,11 +8,13 @@ from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from psycopg import Error as PostgresError
 from psycopg.errors import ForeignKeyViolation, UniqueViolation
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
 
 from .auth import AdminUser
+from .event_content import EDITABLE_CONTENT_PROJECTION, EventContentFields
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID, invalidate_event
 from .models import EventSummary, TicketType
 
@@ -22,7 +24,6 @@ PACIFIC = ZoneInfo("America/Los_Angeles")
 EVENT_PAGE_SIZE = 20
 EventId = Annotated[int, Path(ge=1, le=MAX_DATABASE_ID)]
 TicketTypeId = Annotated[int, Path(ge=1, le=MAX_DATABASE_ID)]
-EventTag = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class EventFields(BaseModel):
@@ -45,15 +46,6 @@ class EventFields(BaseModel):
         if local.utcoffset() != local.replace(fold=1).utcoffset():
             raise ValueError("Choose a Pacific time outside the daylight-saving transition hour.")
         return local
-
-
-class EventContentFields(BaseModel):
-    """Validate the editable fields stored in MongoDB."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    description: str = Field(default="", max_length=4000)
-    tags: list[EventTag] = Field(default_factory=list, max_length=20)
 
 
 class NewEvent(EventFields):
@@ -272,7 +264,7 @@ def get_managed_event(event_id: EventId, request: Request, response: Response, _
         raise HTTPException(status_code=404, detail="Event not found.")
     try:
         content = request.app.state.event_content.find_one(
-            {"eventId": event_id}, {"_id": 0, "description": 1, "tags": 1}
+            {"eventId": event_id}, EDITABLE_CONTENT_PROJECTION
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail="Event content is temporarily unavailable.") from exc
@@ -297,7 +289,10 @@ def create_event(data: NewEvent, request: Request, response: Response, _admin: A
                 (data.title, data.category, data.venue_id, data.starts_at),
             ).fetchone()
             event = _find_event(conn, row["id"])
-            document = {"_id": ObjectId(), "eventId": row["id"], **data.content.model_dump(), "reviews": []}
+            document = {
+                "_id": ObjectId(), "eventId": row["id"],
+                **data.content.model_dump(exclude_unset=True), "reviews": [],
+            }
             collection.insert_one(document)
     except ForeignKeyViolation as exc:
         raise HTTPException(status_code=422, detail="Choose an existing venue.") from exc
@@ -353,18 +348,20 @@ def save_event_details(
 def save_event_content(
     event_id: EventId, data: EventContentFields, request: Request, response: Response, _admin: AdminUser
 ):
-    """Save description and tags while preserving reviews and event-specific fields."""
+    """Update supplied public fields and preserve every omitted content field."""
     response.headers["Cache-Control"] = "no-store"
     with request.app.state.postgres.connection() as conn:
         if _find_event(conn, event_id) is None:
             raise HTTPException(status_code=404, detail="Event not found.")
     try:
-        request.app.state.event_content.update_one(
+        content = request.app.state.event_content.find_one_and_update(
             {"eventId": event_id},
-            {"$set": data.model_dump(), "$setOnInsert": {"reviews": []}},
+            {"$set": data.model_dump(exclude_unset=True), "$setOnInsert": {"reviews": []}},
+            projection=EDITABLE_CONTENT_PROJECTION,
+            return_document=ReturnDocument.AFTER,
             upsert=True,
         )
     except PyMongoError as exc:
         raise HTTPException(status_code=503, detail="Could not save event content. Try again.") from exc
     _invalidate_saved_event(request, event_id)
-    return data
+    return content

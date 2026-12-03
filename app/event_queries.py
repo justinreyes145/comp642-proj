@@ -1,30 +1,47 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Query, Request
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, model_validator
 from pymongo.errors import PyMongoError
 
+from .event_content import ContentValue, ScheduleEntry
 from .event_data import EVENT_SUMMARY_SQL, MAX_DATABASE_ID
 from .models import EventSummary
 
 router = APIRouter()
-FilterText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 Age = Annotated[int, Field(ge=0, le=120)]
 Rating = Annotated[int, Field(ge=1, le=5)]
+ExtraFacet = Literal["performer", "sport", "team", "skill_level", "host_organization", "audience"]
+EXTRA_FACETS = {
+    "performer": "performers",
+    "sport": "sport",
+    "team": "teams",
+    "skill_level": "skillLevel",
+    "host_organization": "hostOrganization",
+    "audience": "audience",
+}
 
 
 class EventFilters(BaseModel):
     """Describe the filters the public event list can apply together."""
 
     venue_id: int | None = Field(default=None, ge=1, le=MAX_DATABASE_ID)
-    tag: FilterText | None = None
-    genre: FilterText | None = None
+    category: ContentValue | None = None
+    tag: ContentValue | None = None
+    genre: ContentValue | None = None
     tag_or_genre: bool = False
-    speaker: FilterText | None = None
-    speaker_organization: FilterText | None = None
-    speaker_topic: FilterText | None = None
+    speaker: ContentValue | None = None
+    speaker_organization: ContentValue | None = None
+    speaker_topic: ContentValue | None = None
     rating: Rating | None = None
     age: Age | None = None
+    performer: ContentValue | None = None
+    sport: ContentValue | None = None
+    team: ContentValue | None = None
+    skill_level: ContentValue | None = None
+    equipment_provided: bool | None = None
+    host_organization: ContentValue | None = None
+    audience: ContentValue | None = None
 
     @model_validator(mode="after")
     def require_speaker_pair(self):
@@ -32,14 +49,6 @@ class EventFilters(BaseModel):
         if (self.speaker_organization is None) != (self.speaker_topic is None):
             raise ValueError("Enter both a speaker organization and a topic.")
         return self
-
-
-class ScheduleEntry(BaseModel):
-    """Return the public fields of a projected schedule entry."""
-
-    time: str = ""
-    session: str = ""
-    room: str = ""
 
 
 def content_criteria(filters: EventFilters) -> dict:
@@ -63,6 +72,12 @@ def content_criteria(filters: EventFilters) -> dict:
         criteria["reviews.rating"] = {"$gte": filters.rating}
     if filters.age is not None:
         criteria["ageRestriction"] = {"$lte": filters.age}
+    if filters.equipment_provided is not None:
+        criteria["equipmentProvided"] = filters.equipment_provided
+    for name, field in EXTRA_FACETS.items():
+        value = getattr(filters, name)
+        if value is not None:
+            criteria[field] = value
     return criteria
 
 
@@ -88,6 +103,9 @@ def query_events(request: Request, filters: EventFilters):
     if filters.venue_id is not None:
         conditions.append("events.venue_id = %s")
         params.append(filters.venue_id)
+    if filters.category is not None:
+        conditions.append("lower(btrim(events.category)) = lower(%s)")
+        params.append(filters.category)
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     with request.app.state.postgres.connection() as conn:
         return conn.execute(EVENT_SUMMARY_SQL + where + " ORDER BY events.starts_at, events.id", params).fetchall()
@@ -107,8 +125,25 @@ def list_content_values(request: Request, field: str) -> list[str]:
 
 @router.get("/events", response_model=list[EventSummary])
 def list_events(request: Request, filters: Annotated[EventFilters, Query()]):
-    """List events with the selected SQL venue and MongoDB content filters."""
+    """List events with the selected SQL category, venue, and MongoDB filters."""
     return query_events(request, filters)
+
+
+@router.get("/event-categories", response_model=list[str])
+def list_event_categories(request: Request):
+    """List the category choices from PostgreSQL."""
+    with request.app.state.postgres.connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT lower(btrim(category)) AS category FROM events "
+            "WHERE btrim(category) <> '' ORDER BY category"
+        ).fetchall()
+    return [row["category"] for row in rows]
+
+
+@router.get("/event-filter-options/{facet}", response_model=list[str])
+def list_extra_filter_options(request: Request, facet: ExtraFacet):
+    """List choices for one supported type-specific filter."""
+    return list_content_values(request, EXTRA_FACETS[facet])
 
 
 @router.get("/tags", response_model=list[str])
@@ -130,13 +165,13 @@ def list_genres(request: Request):
 
 
 @router.get("/events/by-tag", response_model=list[EventSummary])
-def find_events_by_tag(request: Request, tag: Annotated[FilterText, Query()]):
+def find_events_by_tag(request: Request, tag: Annotated[ContentValue, Query()]):
     """Find events containing the supplied tag."""
     return query_events(request, EventFilters(tag=tag))
 
 
 @router.get("/events/by-speaker", response_model=list[EventSummary])
-def find_events_by_speaker(request: Request, speaker: Annotated[FilterText, Query()]):
+def find_events_by_speaker(request: Request, speaker: Annotated[ContentValue, Query()]):
     """Find events with the supplied speaker name."""
     return query_events(request, EventFilters(speaker=speaker))
 
@@ -148,7 +183,7 @@ def find_highly_rated_events(request: Request, rating: Annotated[Rating, Query()
 
 
 @router.get("/events/by-genre", response_model=list[EventSummary])
-def find_events_by_genre(request: Request, genre: Annotated[FilterText, Query()]):
+def find_events_by_genre(request: Request, genre: Annotated[ContentValue, Query()]):
     """Find events with the supplied concert genre."""
     return query_events(request, EventFilters(genre=genre))
 

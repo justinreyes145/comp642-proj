@@ -1,4 +1,5 @@
 import {eventListQuery, requestManagedEvent, withEventListQuery} from "./admin-event-api.js";
+import {fillEventContent, readEventContent, setContentCategory} from "./admin-event-content.js";
 
 const listQuery = eventListQuery();
 const eventKey = window.location.pathname.split("/").filter(Boolean).at(-1);
@@ -55,17 +56,12 @@ function fillEventDetails(event) {
     const time = `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
     detailsForm.elements.title.value = event.title;
     detailsForm.elements.category.value = event.category;
+    setContentCategory(event.category);
     detailsForm.elements.venue_id.value = event.venue.id;
     detailsForm.elements.starts_at.value = time;
     savedStart = {instant: event.starts_at, input: detailsForm.elements.starts_at.value};
     editorTitle.textContent = event.title;
     document.title = `${event.title} | Event Ticketing Admin`;
-}
-
-// Display the editable public content separately from the event's core fields.
-function fillEventContent(content) {
-    contentForm.elements.description.value = content.description;
-    contentForm.elements.tags.value = content.tags.join(", ");
 }
 
 // Show a section without replacing drafts entered in the other sections.
@@ -177,13 +173,18 @@ async function loadEventEditor() {
         document.title = "New event | Event Ticketing Admin";
     }
     try {
-        const [venues, event] = await Promise.all([
+        const [venues, event, categories] = await Promise.all([
             requestManagedEvent("/venues"),
             isNew ? null : requestManagedEvent(eventEndpoint),
+            requestManagedEvent("/event-categories").catch(() => []),
         ]);
         const venue = detailsForm.elements.venue_id;
         venue.add(new Option("Choose a venue", ""));
         for (const option of venues) venue.add(new Option(`${option.name}, ${option.city}`, option.id));
+        const categoryOptions = document.querySelector("#event-category-options");
+        for (const category of new Set([...categoryContent.keys(), ...categories])) {
+            categoryOptions.append(new Option(categoryLabel(category), category));
+        }
         if (event) {
             fillEventDetails(event);
             fillEventContent(event.content);
@@ -193,6 +194,8 @@ async function loadEventEditor() {
             saveDetails.hidden = false;
             saveContent.hidden = false;
         } else {
+            setContentCategory(detailsForm.elements.category.value);
+            detailsForm.elements.category.addEventListener("input", (event) => setContentCategory(event.target.value));
             document.querySelector("#event-content-panel").hidden = false;
             createEvent.hidden = false;
         }
@@ -201,14 +204,6 @@ async function loadEventEditor() {
     } catch (error) {
         showStatus(editorStatus, error.message);
     }
-}
-
-// Send trimmed description and unique, comma-separated tags to the content API.
-function readEventContent() {
-    return {
-        description: contentForm.elements.description.value.trim(),
-        tags: [...new Set(contentForm.elements.tags.value.split(",").map(tag => tag.trim()).filter(Boolean))],
-    };
 }
 
 // Disable fields belonging to the save in progress.
@@ -267,7 +262,7 @@ async function submitEventContent(event) {
     showStatus(contentStatus, "Saving public content…");
     try {
         const saved = await requestManagedEvent(eventEndpoint + "/content", "PUT", data);
-        fillEventContent(saved);
+        fillEventContent(saved, Object.keys(data));
         showStatus(contentStatus, "Public content saved.");
     } catch (error) {
         showStatus(contentStatus, error.message);

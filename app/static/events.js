@@ -82,9 +82,12 @@ const filterForm = document.querySelector("#event-filters");
 const filterOptionsStatus = document.querySelector("#filter-options-status");
 const clearFilters = document.querySelector("#clear-filters");
 const moreFilters = document.querySelector("#more-filters");
-const filterKeys = [
-    "venue_id", "tag", "genre", "tag_or_genre", "speaker", "speaker_organization", "speaker_topic", "rating", "age",
-];
+const categoryFilters = document.querySelector("#category-filters");
+const extraFilters = Object.values(eventContentFields).flatMap(field => field.filters || []);
+const sharedFilterKeys = ["venue_id", "category", "tag", "rating", "age"];
+const filterKeys = [...sharedFilterKeys, ...extraFilters.map(filter => filter.name)];
+const failedOptions = new Map();
+const requestedOptions = new Set();
 let browseRequest;
 
 // Return the applied filters, including the older venue parameter on bookmarked links.
@@ -93,7 +96,7 @@ function appliedFilters() {
     const query = new URLSearchParams();
     for (const key of filterKeys) {
         const value = location.get(key) || (key === "venue_id" ? location.get("venue") : "");
-        if (value) query.set(key, value);
+        if (value) query.set(key, key === "category" ? categoryKey(value) : value);
     }
     return query;
 }
@@ -123,25 +126,84 @@ function restoreFilters(query) {
         }
         setFilterValue(field, query.get(key) || "");
     }
-    if ([...query.keys()].some(key => key !== "venue_id")) moreFilters.open = true;
+    updateCategoryFilters();
+    if (["tag", "rating", "age"].some(key => query.has(key))) moreFilters.open = true;
     clearFilters.hidden = query.size === 0;
 }
 
+// Create each type-specific control once so it can be restored from a saved search.
+function buildCategoryFilters() {
+    for (const filter of extraFilters) {
+        const label = element("label", filter.label);
+        const field = element(filter.options || filter.type === "boolean" ? "select" : "input");
+        field.name = filter.name;
+        if (field.tagName === "SELECT") {
+            field.add(new Option("Any", ""));
+            if (filter.type === "boolean") {
+                field.add(new Option("Yes", "true"));
+                field.add(new Option("No", "false"));
+            }
+        } else if (filter.type === "checkbox") {
+            field.type = "checkbox";
+            field.value = "true";
+            label.prepend(field, " ");
+        } else {
+            field.maxLength = 100;
+        }
+        if (filter.type !== "checkbox") {
+            label.className = "account-field";
+            label.append(field);
+        }
+        categoryFilters.append(label);
+    }
+}
+
+// Hide and clear incompatible filters when the visitor chooses a different category.
+function updateCategoryFilters(clear = false) {
+    const category = filterForm.elements.category.value;
+    const active = categoryFieldNames(category).flatMap(name => eventContentFields[name].filters);
+    const names = new Set(active.map(filter => filter.name));
+    categoryFilters.hidden = names.size === 0;
+    for (const filter of extraFilters) {
+        const field = filterForm.elements[filter.name];
+        field.disabled = !names.has(filter.name);
+        field.parentElement.hidden = field.disabled;
+        if (field.disabled && clear) setFilterValue(field, "");
+        if (!field.disabled && filter.options) loadFilterOptions(filter.name, filter.options, filter.label.toLowerCase());
+    }
+    showFilterOptionStatus();
+}
+
+// Show only errors for choices that are relevant to the current form.
+function showFilterOptionStatus() {
+    const failed = [...failedOptions]
+        .filter(([name]) => !filterForm.elements[name].disabled)
+        .map(([, label]) => label);
+    filterOptionsStatus.hidden = failed.length === 0;
+    filterOptionsStatus.textContent = failed.length
+        ? `Could not load ${failed.join(", ")}. Other filters are still available.` : "";
+}
+
 // Load one dropdown independently of the event list and the other dropdowns.
-async function loadFilterOptions(name, url, label, failed) {
+async function loadFilterOptions(name, url, label) {
+    if (requestedOptions.has(name)) return;
+    requestedOptions.add(name);
     const select = filterForm.elements[name];
     try {
         const options = await getJson(url);
         const selected = select.value;
         select.replaceChildren(select.options[0], ...options.map(option =>
-            typeof option === "string" ? new Option(option, option) : new Option(option.name, option.id)
+            typeof option === "string"
+                ? new Option(name === "category" ? categoryLabel(option) : option, option)
+                : new Option(option.name, option.id)
         ));
         setFilterValue(select, selected);
+        failedOptions.delete(name);
     } catch {
-        failed.push(label);
-        filterOptionsStatus.textContent = `Could not load ${failed.join(", ")}. Other filters are still available.`;
-        filterOptionsStatus.hidden = false;
+        requestedOptions.delete(name);
+        failedOptions.set(name, label);
     }
+    showFilterOptionStatus();
 }
 
 // Render results from only the latest Browse request.
@@ -166,12 +228,12 @@ async function loadBrowseResults(query) {
 
 // Use browser history for filter changes so deep links and Back restore the result set.
 function browseEvents() {
+    buildCategoryFilters();
     document.querySelector("#filters").hidden = false;
-    const failed = [];
-    loadFilterOptions("venue_id", "/venues", "venues", failed);
-    loadFilterOptions("tag", "/tags", "tags", failed);
-    loadFilterOptions("speaker", "/speakers", "speakers", failed);
-    loadFilterOptions("genre", "/genres", "genres", failed);
+    loadFilterOptions("venue_id", "/venues", "venues");
+    loadFilterOptions("category", "/event-categories", "categories");
+    loadFilterOptions("tag", "/tags", "tags");
+    filterForm.elements.category.addEventListener("change", () => updateCategoryFilters(true));
 
     function loadFromUrl() {
         const query = appliedFilters();
@@ -231,19 +293,27 @@ function showActionError(message, error) {
 
 // Render a ticket's stock and quote, with actions for customers only.
 function ticketOption(ticket, canBuy) {
-    const section = element("div");
-    section.className = "ticket-option";
-    const price = element("p");
-    const available = element("p");
+    const item = element("li");
+    item.className = "event-ticket";
+    const row = element("div");
+    row.className = "event-ticket-row";
+    const summary = element("div");
+    summary.className = "event-ticket-summary";
+    const price = element("span");
+    const available = element("span");
+    available.className = "event-ticket-stock";
     let quotedPrice = ticket.price;
     let remaining = ticket.quantity_remaining;
-    section.append(element("h3", ticket.name), price, available);
-    price.textContent = `Price: ${dollars.format(quotedPrice)}`;
-    available.textContent = `Available: ${remaining}`;
-    if (!canBuy) return section;
+    summary.append(element("h3", ticket.name), price, available);
+    row.append(summary);
+    item.append(row);
+    price.textContent = dollars.format(quotedPrice);
+    available.textContent = `${remaining} available`;
+    if (!canBuy) return item;
 
-    const quantityLabel = element("label", "Quantity: ");
+    const quantityLabel = element("label", "Qty");
     const quantity = element("input");
+    quantity.setAttribute("aria-label", `Qty for ${ticket.name}`);
     quantity.type = "number";
     quantity.min = "1";
     quantity.step = "1";
@@ -256,16 +326,21 @@ function ticketOption(ticket, canBuy) {
     const demo = element("details");
     demo.className = "demo-tools";
     demo.append(element("summary", "Demo tools"), fail);
+    const actions = element("div");
+    actions.className = "event-ticket-actions";
+    actions.append(quantityLabel, purchase, demo);
     const message = element("p");
+    message.className = "purchase-status";
     message.setAttribute("role", "status");
-    section.append(quantityLabel, purchase, demo, message);
+    row.append(actions);
+    item.append(message);
     const controls = [quantity, purchase, fail];
 
     // Update the next quote and allowed quantities after a save or a conflict.
     function updateQuote() {
         const max = Math.min(10, remaining);
-        price.textContent = `Price: ${dollars.format(quotedPrice)}`;
-        available.textContent = `Available: ${remaining}`;
+        price.textContent = dollars.format(quotedPrice);
+        available.textContent = `${remaining} available`;
         quantity.max = String(max);
         quantity.value = max ? String(Math.min(Number(quantity.value) || 1, max)) : "";
         for (const control of controls) control.disabled = max === 0;
@@ -307,7 +382,7 @@ function ticketOption(ticket, canBuy) {
     purchase.addEventListener("click", () => submitPurchase(false));
     fail.addEventListener("click", () => submitPurchase(true));
     updateQuote();
-    return section;
+    return item;
 }
 
 // Fetch the projected schedule on demand without refreshing event details.
@@ -325,7 +400,7 @@ function addSchedule(event) {
         try {
             const entries = await getJson(`/events/${event.id}/schedule`);
             if (entries.length) {
-                addTable("Event schedule", ["Time", "Session", "Room"],
+                addTable("Event schedule", ["Time", "Activity", "Location"],
                     entries.map(entry => [entry.time, entry.session, entry.room]), schedule);
             }
             button.hidden = true;
@@ -357,20 +432,26 @@ function addReviews(event, canReview) {
     if (!canReview) return;
     const form = element("form");
     form.className = "review-form";
-    const ratingLabel = element("label", "Rating: ");
+    const ratingLabel = element("label", "Rating");
+    ratingLabel.className = "account-field";
     const rating = element("select");
     for (let value = 5; value >= 1; value--) rating.add(new Option(`${value}/5`, value));
     ratingLabel.append(rating);
-    const commentLabel = element("label", "Comment: ");
+    const commentLabel = element("label", "Comment");
+    commentLabel.className = "account-field";
     const comment = element("textarea");
     comment.required = true;
     comment.maxLength = 1000;
+    comment.rows = 3;
     commentLabel.append(comment);
     const submit = element("button", "Submit review");
     submit.type = "submit";
     const message = element("p");
     message.setAttribute("role", "status");
-    form.append(ratingLabel, commentLabel, submit, message);
+    const actions = element("div");
+    actions.className = "review-actions";
+    actions.append(submit, message);
+    form.append(ratingLabel, commentLabel, actions);
     results.append(element("h2", "Leave a review"), form);
 
     form.addEventListener("submit", async (submission) => {
@@ -403,6 +484,28 @@ function addReviews(event, canReview) {
     });
 }
 
+// Present available details for the event's category.
+function addCategoryDetails(event) {
+    const {content} = event;
+    const lines = [];
+    for (const name of categoryFieldNames(event.category)) {
+        const field = eventContentFields[name];
+        const value = content[name];
+        if (field.type === "rows") {
+            if (value?.length) {
+                results.append(element("h2", field.label));
+                addTable(field.label, ["Name", "Organization", "Topics"], value.map(row =>
+                    [row.name, row.organization || "", (row.topics || []).join(", ")]));
+            }
+            continue;
+        }
+        const text = Array.isArray(value) ? value.join(", ")
+            : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
+        if (text) lines.push(element("p", `${field.label}: ${text}`));
+    }
+    if (lines.length) results.append(element("h2", `${categoryLabel(event.category)} details`), ...lines);
+}
+
 // Show event information and display controls based on the active account.
 async function viewEvent() {
     title.textContent = "Event details";
@@ -416,17 +519,26 @@ async function viewEvent() {
     const isCustomer = account?.role === "customer";
     title.textContent = event.title;
     document.title = `${event.title} | Event Ticketing`;
-    const meta = element("p", `${dateTime.format(new Date(event.starts_at))} Pacific · ${event.venue.name}, ${event.venue.city}`);
+    const meta = element("p", `${categoryLabel(event.category)} · ${dateTime.format(new Date(event.starts_at))} Pacific · ${event.venue.name}, ${event.venue.city}`);
     meta.className = "event-meta";
     const content = event.content;
     results.append(meta);
     if (content.description) results.append(element("p", content.description));
     if (content.tags?.length) results.append(element("p", `Tags: ${content.tags.join(", ")}`));
+    const age = content.ageRestriction;
+    const ageLabel = Number.isInteger(age) ? (age ? `Ages ${age} and up` : "All ages") : "Age policy not listed";
+    results.append(element("p", ageLabel));
 
     results.append(element("h2", "Tickets"));
     const tickets = event.ticket_types;
-    for (const ticket of tickets) results.append(ticketOption(ticket, isCustomer));
-    if (!tickets.length) results.append(element("p", "No ticket types are listed."));
+    if (tickets.length) {
+        const ticketList = element("ul");
+        ticketList.className = "event-ticket-list";
+        for (const ticket of tickets) ticketList.append(ticketOption(ticket, isCustomer));
+        results.append(ticketList);
+    } else {
+        results.append(element("p", "No ticket types are listed."));
+    }
     if (!account) {
         const action = tickets.some(ticket => ticket.quantity_remaining > 0)
             ? "Sign in to buy tickets or leave a review" : "Sign in to leave a review";
@@ -435,20 +547,8 @@ async function viewEvent() {
         results.append(prompt);
     }
 
-    if (content.speakers?.length) {
-        results.append(element("h2", "Speakers"));
-        addTable("Speakers", ["Name", "Organization", "Topics"], content.speakers.map(speaker =>
-            [speaker.name, speaker.organization, (speaker.topics || []).join(", ")]));
-    }
+    addCategoryDetails(event);
     if (content.schedule?.length) addSchedule(event);
-    if (content.performers?.length || content.genres?.length || Number.isInteger(content.ageRestriction)) {
-        results.append(element("h2", "Concert details"));
-        if (content.performers?.length) results.append(element("p", `Performers: ${content.performers.join(", ")}`));
-        if (content.genres?.length) results.append(element("p", `Genres: ${content.genres.join(", ")}`));
-        if (Number.isInteger(content.ageRestriction)) {
-            results.append(element("p", content.ageRestriction ? `Ages ${content.ageRestriction} and up` : "All ages"));
-        }
-    }
     addReviews(event, isCustomer);
     status.hidden = true;
 }

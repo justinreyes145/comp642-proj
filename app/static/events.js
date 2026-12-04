@@ -64,14 +64,19 @@ function eventLink(event) {
     return link;
 }
 
+// Mark visible labels so they can be refreshed when category definitions arrive.
+function categoryText(category) {
+    const label = element("span", categoryLabel(category));
+    label.dataset.categoryLabel = category;
+    return label;
+}
+
 // Render event summaries with an extra view-count column for trending.
 function showEventTable(events) {
     const headers = ["Event", "Type", "Date and time (Pacific)", "Venue"];
     if (showTrending) headers.push("Views");
     const rows = events.map((event) => {
-        const category = element("span", event.category);
-        category.className = "event-category";
-        const row = [eventLink(event), category, dateTime.format(new Date(event.starts_at)), event.venue.name];
+        const row = [eventLink(event), categoryText(event.category), dateTime.format(new Date(event.starts_at)), event.venue.name];
         if (showTrending) row.push(event.views);
         return row;
     });
@@ -97,6 +102,12 @@ let categoryDefinitionsUnavailable = false;
 async function loadCategoryDefinitions() {
     try {
         rememberCategoryDefinitions(await getJson("/event-category-definitions"));
+        for (const option of filterForm.elements.category.options) {
+            if (option.value) option.textContent = categoryLabel(option.value);
+        }
+        for (const label of document.querySelectorAll("[data-category-label]")) {
+            label.textContent = categoryLabel(label.dataset.categoryLabel);
+        }
     } catch {
         categoryDefinitionsUnavailable = true;
     }
@@ -117,7 +128,7 @@ function appliedFilters() {
 // Preserve selected values while asynchronous options load or are unavailable.
 function setFilterValue(field, value) {
     if (field.tagName === "SELECT" && value && ![...field.options].some(option => option.value === value)) {
-        const restored = new Option(value, value);
+        const restored = new Option(field.name === "category" ? categoryLabel(value) : value, value);
         restored.dataset.restored = "true";
         field.add(restored);
     }
@@ -296,7 +307,8 @@ async function loadBrowseResults(query) {
             ? `${events.length} ${events.length === 1 ? "event" : "events"}`
             : query.size ? "No events match these filters." : "No events are listed.";
         const category = query.get("category");
-        status.textContent = category ? `${summary} · ${categoryLabel(category)}` : summary;
+        status.textContent = summary;
+        if (category) status.append(" · ", categoryText(category));
         if (events.length) showEventTable(events);
     } catch (error) {
         if (!signal.aborted) status.textContent = error.message;
@@ -342,6 +354,7 @@ function browseEvents() {
 
 // Render the event ranking returned by the API.
 async function browseTrending() {
+    loadCategoryDefinitions();
     title.textContent = "Trending events";
     const events = await getJson("/trending");
     if (events.length === 0) {
@@ -608,8 +621,9 @@ async function viewEvent() {
     const isCustomer = account?.role === "customer";
     title.textContent = event.title;
     document.title = `${event.title} | Event Ticketing`;
-    const meta = element("p", `${categoryLabel(event.category)} · ${dateTime.format(new Date(event.starts_at))} Pacific · ${event.venue.name}, ${event.venue.city}`);
+    const meta = element("p");
     meta.className = "event-meta";
+    meta.append(categoryText(event.category), ` · ${dateTime.format(new Date(event.starts_at))} Pacific · ${event.venue.name}, ${event.venue.city}`);
     const content = event.content;
     results.append(meta);
     if (content.description) results.append(element("p", content.description));

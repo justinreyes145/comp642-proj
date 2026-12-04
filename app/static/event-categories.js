@@ -59,9 +59,9 @@ function categoryKey(category) {
     return category.trim().toLowerCase();
 }
 
-// Display a category label while retaining its stored value in the form.
+// Use the saved label for registered categories and format older category keys.
 function categoryLabel(category) {
-    return category ? category[0].toUpperCase() + category.slice(1) : "";
+    return eventCategoryDefinition(category)?.name || (category ? category[0].toUpperCase() + category.slice(1) : "");
 }
 
 // Record the category-to-field mapping returned by MongoDB.

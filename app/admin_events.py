@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from bson import ObjectId
 from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from psycopg import Error as PostgresError
-from psycopg.errors import ForeignKeyViolation, UniqueViolation
+from psycopg.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
@@ -346,6 +346,12 @@ def save_event_details(
             if updated.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Event not found.")
             event = _find_event(conn, event_id)
+    except CheckViolation as exc:
+        if exc.diag.constraint_name == "event_start_locked":
+            raise HTTPException(status_code=409, detail=exc.diag.message_primary) from exc
+        if exc.diag.constraint_name == "event_future_start_required":
+            raise HTTPException(status_code=422, detail=exc.diag.message_primary) from exc
+        raise
     except ForeignKeyViolation as exc:
         raise HTTPException(status_code=422, detail="Choose an existing venue.") from exc
     _invalidate_saved_event(request, event_id)

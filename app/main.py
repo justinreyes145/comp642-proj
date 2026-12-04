@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from psycopg.errors import CheckViolation
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import ValidationError
@@ -30,11 +32,6 @@ PAGES_DIR = Path(__file__).with_name("pages")
 CACHE_TTL_SECONDS = 60
 TRENDING_KEY = "events:trending"
 logger = logging.getLogger(__name__)
-
-# Ticket purchase (6)
-def simulate_payment(amount, succeed=True) -> bool:
-    """Simulate an approved or declined payment."""
-    return succeed
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -284,120 +281,53 @@ def create_purchase(
     request: Request,
     user: CustomerUser,
 ):
-    """Purchase tickets using one atomic database transaction."""
+    """Commit checkout in PostgreSQL and expose the result to the customer."""
 
-    with request.app.state.postgres.connection() as conn:
-        with conn.transaction():
-
-            # Lock inventory to prevent concurrent overselling.
-            ticket = conn.execute(
-                """
-                SELECT id, event_id, price, quantity_remaining
-                FROM ticket_types
-                WHERE id = %s
-                FOR UPDATE
-                """,
-                (purchase.ticket_type_id,),
-            ).fetchone()
-
-            if ticket is None:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Ticket type not found.",
-                )
-
-            if ticket["price"] != purchase.expected_unit_price or ticket["quantity_remaining"] < purchase.quantity:
-                message = (
-                    "The ticket price changed. Review the current price before buying."
-                    if ticket["price"] != purchase.expected_unit_price
-                    else "Not enough tickets available for that quantity."
-                )
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "message": message,
-                        "unit_price": str(ticket["price"]),
-                        "quantity_remaining": ticket["quantity_remaining"],
-                    },
-                )
-
-            # Calculate the price using the database value.
-            amount = ticket["price"] * purchase.quantity
-
-            # Create the order.
-            order = conn.execute(
-                """
-                INSERT INTO orders (user_id)
-                VALUES (%s)
-                RETURNING id
-                """,
-                (user.id,),
-            ).fetchone()
-
-            order_id = order["id"]
-
-            # Create the order item.
-            conn.execute(
-                """
-                INSERT INTO order_items
-                    (order_id, ticket_type_id, quantity, unit_price)
-                VALUES (%s, %s, %s, %s)
-                """,
+    try:
+        with request.app.state.postgres.connection() as conn:
+            receipt = conn.execute(
+                "SELECT * FROM public.purchase_tickets(%s, %s, %s, %s, %s)",
                 (
-                    order_id,
-                    purchase.ticket_type_id,
-                    purchase.quantity,
-                    ticket["price"],
+                    user.id, purchase.ticket_type_id, purchase.quantity,
+                    purchase.expected_unit_price, purchase.simulate_payment_failure,
                 ),
-            )
-
-            # Simulate payment.
-            if not simulate_payment(
-                amount,
-                succeed=not purchase.simulate_payment_failure
-            ):
-                raise HTTPException(
-                    status_code=402,
-                    detail="Payment declined.",
-                )
-
-            # Record successful payment.
-            conn.execute(
-                """
-                INSERT INTO payments (order_id, amount)
-                VALUES (%s, %s)
-                """,
-                (order_id, amount),
-            )
-
-            # Reduce available inventory.
-            inventory = conn.execute(
-                """
-                UPDATE ticket_types
-                SET quantity_remaining = quantity_remaining - %s
-                WHERE id = %s
-                RETURNING quantity_remaining
-                """,
-                (purchase.quantity, purchase.ticket_type_id),
             ).fetchone()
+    except CheckViolation as exc:
+        reason = exc.diag.constraint_name
+        status_code = {
+            "checkout_invalid_quantity": 422,
+            "checkout_customer_required": 403,
+            "checkout_ticket_not_found": 404,
+            "checkout_sales_closed": 409,
+            "checkout_quote_conflict": 409,
+            "checkout_payment_declined": 402,
+        }.get(reason)
+        if status_code is None:
+            raise
+        message = exc.diag.message_primary
+        detail = (
+            {"message": message, **json.loads(exc.diag.message_detail)}
+            if reason == "checkout_quote_conflict" else message
+        )
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
     # The purchase is committed even if Redis cannot invalidate its cached details.
     try:
-        invalidate_event(request.app.state.redis, ticket["event_id"])
+        invalidate_event(request.app.state.redis, receipt["event_id"])
     except RedisError:
         logger.warning(
             "Could not invalidate event %s cache after committing order %s",
-            ticket["event_id"],
-            order_id,
+            receipt["event_id"],
+            receipt["order_id"],
             exc_info=True,
         )
 
     return {
-        "order_id": order_id,
-        "ticket_type_id": purchase.ticket_type_id,
-        "quantity": purchase.quantity,
-        "quantity_remaining": inventory["quantity_remaining"],
-        "total": str(amount),
+        "order_id": receipt["order_id"],
+        "ticket_type_id": receipt["ticket_type_id"],
+        "quantity": receipt["quantity"],
+        "quantity_remaining": receipt["quantity_remaining"],
+        "total": str(receipt["total"]),
         "payment_status": "successful",
     }
 
@@ -423,7 +353,7 @@ def list_my_orders(request: Request, response: Response, user: CustomerUser):
             JOIN ticket_types tt ON tt.id = oi.ticket_type_id
             JOIN events e ON e.id = tt.event_id
             WHERE o.user_id = %s
-            ORDER BY o.id DESC
+            ORDER BY o.created_at DESC, o.id DESC, oi.ticket_type_id
             """,
             (user.id,),
         ).fetchall()

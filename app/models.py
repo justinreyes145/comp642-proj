@@ -4,6 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .event_data import MAX_DATABASE_ID
+
 
 class Venue(BaseModel):
     """Identify a venue and the city where it is located."""
@@ -50,7 +52,7 @@ class PurchaseRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ticket_type_id: int = Field(gt=0)
+    ticket_type_id: int = Field(gt=0, le=MAX_DATABASE_ID)
     quantity: int = Field(gt=0, le=10)
     expected_unit_price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     simulate_payment_failure: bool = False

@@ -13,6 +13,8 @@ const sectionNav = document.querySelector("#event-editor-sections");
 const sectionButtons = [...sectionNav.querySelectorAll("button")];
 const detailsForm = document.querySelector("#event-details-form");
 const categorySelect = detailsForm.elements.category;
+const startField = detailsForm.elements.starts_at;
+const startLockNote = document.querySelector("#event-start-lock");
 const contentForm = document.querySelector("#event-content-form");
 const detailsStatus = document.querySelector("#event-details-status");
 const contentStatus = document.querySelector("#event-content-status");
@@ -63,6 +65,14 @@ function selectSavedCategory(category) {
     option.selected = true;
 }
 
+// Keep the saved start visible and selectable after its editing window closes.
+function updateStartLock() {
+    const locked = savedStart !== null && Date.parse(savedStart.instant) <= Date.now();
+    startField.readOnly = locked;
+    startLockNote.hidden = !locked;
+    if (locked) startField.value = savedStart.input;
+}
+
 // Convert stored times to Pacific wall time and retain the exact original instant.
 function fillEventDetails(event) {
     const parts = Object.fromEntries(pacificTime.formatToParts(new Date(event.starts_at))
@@ -72,8 +82,9 @@ function fillEventDetails(event) {
     selectSavedCategory(event.category);
     setContentCategory(event.category);
     detailsForm.elements.venue_id.value = event.venue.id;
-    detailsForm.elements.starts_at.value = time;
-    savedStart = {instant: event.starts_at, input: detailsForm.elements.starts_at.value};
+    startField.value = time;
+    savedStart = {instant: event.starts_at, input: startField.value};
+    updateStartLock();
     editorTitle.textContent = event.title;
     document.title = `${event.title} | Event Ticketing Admin`;
 }
@@ -260,6 +271,7 @@ async function submitEventDetails(event) {
             showStatus(status, "Event details saved.");
         }
     } catch (error) {
+        updateStartLock();
         showStatus(status, error.message);
     } finally {
         if (!navigating) {

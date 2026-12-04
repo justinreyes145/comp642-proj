@@ -105,4 +105,50 @@ SET quantity_remaining = ticket_types.quantity_remaining - sold.quantity
 FROM sold
 WHERE ticket_types.id = sold.ticket_type_id;
 
+-- Match the single-ticket-type checkout while keeping the seeded sales intact.
+WITH splits (old_order_id, new_order_id, user_id, kept_type, moved_type) AS (
+    VALUES
+        (1, 7, 201, 11, 12),
+        (101, 113, 211, 11, 12),
+        (104, 114, 211, 31, 32),
+        (106, 115, 212, 31, 51),
+        (107, 116, 211, 51, 71),
+        (110, 117, 211, 61, 81)
+), matched_orders AS (
+    SELECT splits.*, orders.created_at, payments.paid_at,
+           kept.quantity * kept.unit_price AS kept_amount,
+           moved.quantity * moved.unit_price AS moved_amount
+    FROM splits
+    JOIN orders ON orders.id = old_order_id AND orders.user_id = splits.user_id
+    JOIN order_items AS kept ON kept.order_id = old_order_id AND kept.ticket_type_id = kept_type
+    JOIN order_items AS moved ON moved.order_id = old_order_id AND moved.ticket_type_id = moved_type
+    JOIN payments ON payments.order_id = old_order_id
+    WHERE payments.amount = kept.quantity * kept.unit_price + moved.quantity * moved.unit_price
+      AND (SELECT COUNT(*) FROM order_items WHERE order_id = old_order_id) = 2
+), new_orders AS (
+    INSERT INTO orders (id, user_id, created_at)
+    SELECT new_order_id, user_id, created_at + INTERVAL '1 minute'
+    FROM matched_orders
+    ON CONFLICT (id) DO NOTHING
+    RETURNING id
+), moved_items AS (
+    UPDATE order_items AS item
+    SET order_id = matched.new_order_id
+    FROM matched_orders AS matched
+    JOIN new_orders ON new_orders.id = matched.new_order_id
+    WHERE item.order_id = matched.old_order_id AND item.ticket_type_id = matched.moved_type
+    RETURNING matched.old_order_id, item.order_id AS new_order_id,
+              matched.kept_amount, matched.moved_amount, matched.paid_at
+), new_payments AS (
+    INSERT INTO payments (order_id, amount, paid_at)
+    SELECT new_order_id, moved_amount, paid_at + INTERVAL '1 minute'
+    FROM moved_items
+    RETURNING order_id
+)
+UPDATE payments
+SET amount = moved_items.kept_amount
+FROM moved_items
+JOIN new_payments ON new_payments.order_id = moved_items.new_order_id
+WHERE payments.order_id = moved_items.old_order_id;
+
 COMMIT;

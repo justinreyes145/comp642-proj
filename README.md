@@ -6,7 +6,7 @@ This project uses PostgreSQL, MongoDB, and Redis to support an event ticketing s
 
 Use the [feature checklist](docs/FEATURE_CHECKLIST.md) to see which parts of the outline are complete and pick the next item to work on.
 
-## Start the local demo
+## Run locally
 
 While Docker Desktop is running, open terminal in the repo and run:
 
@@ -19,7 +19,7 @@ Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. Th
 
 On fresh volumes, PostgreSQL and MongoDB run the numbered initialization files in their `init` directories. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
-The `postgres-migrate` and `mongo-migrate` services apply migrations and add demo fixtures before the app starts. Running `docker compose up -d --build --wait` applies them to existing volumes and preserves existing categories, event content, reviews, and orders. Demo orders consume stock only when inserted. The app then creates the demo admin if the account is absent.
+The `postgres-migrate` and `mongo-migrate` services apply migrations and load sample data before the app starts. Running `docker compose up -d --build --wait` applies them to existing volumes and preserves existing categories, event content, reviews, and orders. Seeded orders consume stock only when inserted. The app then creates the local admin if the account is absent.
 
 | Service | Local connection |
 | --- | --- |
@@ -29,89 +29,69 @@ The `postgres-migrate` and `mongo-migrate` services apply migrations and add dem
 
 If a database port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT` in your shell before starting Compose and use that port in the connection URL. The API uses the service hostnames `postgres`, `mongo`, and `redis` with their standard container ports.
 
-## Sign in and verify the roles
+The API connects to PostgreSQL as `ticketing_app`. That service login reads orders and runs the `purchase_tickets` function to record a sale. Migrations and the PostgreSQL connection listed above use the database owner.
 
-1. Open **Sign in → Create a customer account**. Register with a new email address and a password of at least eight characters. After signing in, you return to **Browse**.
-2. While signed in as a customer, open `/admin` to see the `403` response.
-3. Sign out and use the same form with `admin@example.test` and `TicketingAdmin2026!`. This local demo account opens **Events** in the admin dashboard.
+## Accounts and permissions
 
-Opening **My Orders** while signed out takes you to sign-in. Signing in as a customer then opens your order history.
+Customers can register with an email and a password of at least eight characters. The same sign-in form serves both roles. Customers can access **My Orders**, and admins can access **Events** and **Reports**. The local admin signs in with `admin@example.test` and `TicketingAdmin2026!`.
 
 PostgreSQL stores the role and an Argon2 password hash. The browser receives an HTTP-only session cookie, and Redis sessions expire after eight hours.
 
-### Demo customer accounts
+### Local test customers
 
-Use these customer accounts for local testing. Open **My Orders** after signing in. The counts below apply to a fresh seed.
-
-| Email | Password | Customer | Seeded orders | What to show |
-| --- | --- | --- | ---: | --- |
-| `a@demo.test` | `demo1234` | Ava Chen | 4 | Repeat purchases and orders with multiple ticket types |
-| `b@demo.test` | `demo1234` | Ben Ortiz | 3 | Conference, concert, and sports purchases |
-| `m@demo.test` | `demo1234` | Mia Park | 3 | Group bookings for conferences, workshops, and community events |
-| `n@demo.test` | `demo1234` | Noah Reed | 2 | A paid concert order and a free campus visit |
-| `z@demo.test` | `demo1234` | Zoe Diaz | 0 | Empty order history followed by a live checkout |
+| Email | Password | Customer | Seeded orders |
+| --- | --- | --- | ---: |
+| `a@demo.test` | `demo1234` | Ava Chen | 8 |
+| `b@demo.test` | `demo1234` | Ben Ortiz | 4 |
+| `m@demo.test` | `demo1234` | Mia Park | 3 |
+| `n@demo.test` | `demo1234` | Noah Reed | 2 |
+| `z@demo.test` | `demo1234` | Zoe Diaz | 0 |
 
 The account API is under `/auth`. Future customer routes can use `CurrentUser` from `app.auth` to get the signed-in account. Admin page and API routes can depend on `AdminUser`, which checks the role in PostgreSQL and returns `403` for signed-in customers.
 
-On **Events**, search by any part of an event name or browse 20 events at a time. Select **Edit** to open an event's details, public content, and ticket inventory. **Back to events** restores the search and page. **Reports** opens the separate SQL report tabs.
+## Event management
 
-In **Ticket types**, use **Add ticket type** or select **Edit** on an existing row. Capacity includes tickets already sold. For example, if 2 tickets have sold, setting capacity to 5 leaves 3 available. Existing orders keep their recorded unit prices.
+The admin **Events** page supports partial title search and pagination. The editor manages event details, public content, and ticket types. **Reports** shows inventory, sales, revenue, and top customers.
 
-## Browse events and check the cache
+An admin can move an upcoming event to another future start time. Once an event starts, its scheduled start is locked. A PostgreSQL trigger enforces both rules for start-time updates. Use **New event** with a new date to schedule another occurrence of the same event.
 
-**Category** filters PostgreSQL's event list. The selected category's MongoDB definition controls which additional content filters Browse shows. For example, choose **Sporting event** to reveal **Sport** and **Team**, or **Workshop** to reveal **Skill level** and **Equipment provided**. Shared tag, rating, and age filters are under **More filters**.
+Ticket capacity includes tickets already sold. For example, if 2 tickets have sold, setting capacity to 5 leaves 3 available. Existing orders keep their recorded unit prices.
 
-1. Select **Valley Conference Center** in the venue filter and select **Apply filters**. The list shows events `105` and `106`.
-2. Open **AI and Data Science Conference**. Check the available ticket counts, speakers, schedule, and reviews.
-3. Reload the event and open **Trending**. Both detail views count toward the ranking. Listing or filtering events leaves their view counts unchanged.
+## Browse and caching
 
-The API uses `GET /venues`, `GET /events?venue_id=1`, `GET /events/105`, and `GET /trending` for this workflow. Event details include `X-Event-Cache: MISS` when loaded from PostgreSQL and MongoDB and `X-Event-Cache: HIT` when served from Redis. Run the requests below within 60 seconds of each other and after the previous cached copy has expired to see both headers. Each request adds one view.
+PostgreSQL handles venue and category searches. MongoDB handles event content filters such as tags, ratings, and speaker attributes. The category definition determines which additional filters Browse shows. The event details page loads a projection of the schedule when one is available.
 
-```sh
-curl.exe -i http://127.0.0.1:8000/events/105
-curl.exe -i http://127.0.0.1:8000/events/105
-docker compose exec -T redis redis-cli TTL event:105
-```
-
-The 60-second TTL bounds how long cached details can lag behind the databases during local testing while leaving time to demonstrate a hit. Purchase, review, and admin edits invalidate the affected event cache after a successful write.
+`GET /events/{id}` combines PostgreSQL and MongoDB data and caches it in Redis for 60 seconds. It reports `X-Event-Cache: MISS` for a database load and `X-Event-Cache: HIT` for a cached response. Each detail request adds one view to the Trending ranking. Purchases, reviews, and admin edits invalidate cached details after a successful write.
 
 ### Run the Redis latency experiment
 
 Run `python experiments/run_benchmark.py` from the repository root with Docker Desktop running. The runner starts an isolated Compose project, checks the same event with both cache settings, and prints the comparison. It saves the [results](experiments/results.md) and [raw timings](experiments/samples.csv) before it exits. Each successful run replaces both files.
 
-The runner sets `EVENT_DETAIL_CACHE_ENABLED=0` for the baseline. In this mode, event details come from PostgreSQL and MongoDB and the response reports `X-Event-Cache: BYPASS`. The app still records Trending views. The demo defaults to caching enabled.
+The runner sets `EVENT_DETAIL_CACHE_ENABLED=0` for the baseline. In this mode, event details come from PostgreSQL and MongoDB and the response reports `X-Event-Cache: BYPASS`. The app still records Trending views. Caching is enabled by default.
 
-### Verify the customer checkout
+## Checkout
 
-Sign in as a customer, open an event, and buy a ticket. Follow **View order** to see the recorded unit price. Open **Demo tools** on an available ticket to simulate a declined payment. The order count and remaining stock stay the same after the decline. The purchase API expects `expected_unit_price` alongside the ticket type and quantity. If the price or stock has changed, the API responds with the current values so the customer can review them before retrying.
+`POST /purchases` accepts one ticket type, a quantity, and the `expected_unit_price` displayed to the customer. If the price or stock has changed, the API responds with the current values. Setting `simulate_payment_failure` exercises transaction rollback.
 
-### Verify a category end to end
+Ticket sales close at the scheduled start. PostgreSQL checks the cutoff after locking the ticket and event rows, then handles the order, simulated payment, and stock change together. The event details show **Ticket sales are closed for this event** when the cutoff passes.
 
-1. As an admin, select **New event**, choose **Workshop** from Category, and set **Skill level** to **Intermediate**. Set a minimum age if it applies, then use **Add schedule entry** to add an activity. Create the event and add a ticket type.
-2. In Browse, select **Workshop** and **Intermediate**, then apply the filters. Open the event and check its workshop details and projected schedule. Go back to Browse and switch to **Sporting event**. Sport and Team should replace the workshop filters.
-3. Sign in as a customer and buy a workshop ticket to confirm the same checkout and order history work for this category.
+## MongoDB event content
 
-### Create and browse a custom category
+PostgreSQL stores each event's assigned category. MongoDB stores category definitions in `event_categories` and custom field values in `event_content.categoryData`, grouped by each definition's `storage_key`. Admins can define optional text or yes/no fields when creating a category. The event editor, Browse filters, and event details use those definitions. Text filter choices come from values saved on events in the selected category.
 
-1. In Admin → Events, select **New category**. Enter **Film screening**, add a **Language** field of type **Text**, then add a **Captions** field of type **Yes or no**. Select **Create category**.
-2. The new event editor opens with **Film screening** selected. Fill in the core event fields, set **Language** to **English** and **Captions** to **No**, and create the event. Both custom fields are optional.
-3. In Browse, choose **Film screening**, select **English** and **No**, then apply the filters and open the event. The saved values appear in its details. The Language choices come from the values saved on events in that category.
+Changes to existing definitions are database maintenance. Renaming a category also requires updating its assignments in PostgreSQL.
 
-PostgreSQL stores each event's assigned category. MongoDB stores category definitions in `event_categories` and the values for custom fields in `event_content.categoryData`, grouped by each definition's `storage_key`. The existing admin can define fields while creating a category. Changes to existing category and field definitions are direct MongoDB maintenance. Changes that rename an assigned category also need to keep PostgreSQL's category labels in sync.
+Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to filter and return their summaries. Multiple content filters use `$and`. A speaker organization and topic must match within the same speaker document via `$elemMatch`.
 
-## Demonstrate the MongoDB queries and operations
+### Verify MongoDB operations
 
-In **Browse**, select category **Concert** and performer **Mission Jazz Quartet** to find event `206`. Add genre **Jazz** to require both values. The custom category walkthrough above also combines **Language** and **Captions** with `$and`. Clear the filters, choose **Conference**, and enter speaker organization **Valley Analytics** and topic **Model Evaluation** to find event `105`. Changing the organization to **TechAI** excludes it because the two values belong to different speakers. Open event `105` to see its schedule. The page automatically requests the projected time, activity, and location fields.
-
-The seeded examples run through `GET /events?category=concert&performer=Mission+Jazz+Quartet&genre=Jazz`, `GET /events?category=conference&speaker_organization=Valley+Analytics&speaker_topic=Model+Evaluation`, and `GET /events/105/schedule`. Browse uses MongoDB `find()` to project matching event IDs and PostgreSQL to apply category and venue and return the summaries. A search using only category or venue queries PostgreSQL directly.
-
-To show MongoDB writes, create an event from the admin **Events** page and edit its public description or tags. You can also submit a review from a customer account. For a standalone insert, update, and delete demo, open `docker compose exec mongo mongosh --quiet ticketing` and run the following block. The temporary document has a negative event ID reserved for this example, and the delete targets the document created by the block.
+Open the local MongoDB shell with `docker compose exec mongo mongosh --quiet ticketing`. The following smoke test inserts, updates, reads, and deletes a temporary document with a reserved negative event ID.
 
 ```javascript
 {
     const {insertedId} = db.event_content.insertOne({eventId: -1, description: "Disposable MongoDB example"});
     try {
-        printjson(db.event_content.updateOne({_id: insertedId}, {$set: {tags: ["Demo"]}}));
+        printjson(db.event_content.updateOne({_id: insertedId}, {$set: {tags: ["Smoke test"]}}));
         printjson(db.event_content.findOne({_id: insertedId}, {_id: 0, eventId: 1, description: 1, tags: 1}));
     } finally {
         printjson(db.event_content.deleteOne({_id: insertedId, eventId: -1}));
@@ -119,7 +99,7 @@ To show MongoDB writes, create an event from the admin **Events** page and edit 
 }
 ```
 
-To demonstrate indexing in the same shell, run `db.event_content.getIndexes()` and `db.event_content.find({eventId: 105}, {_id: 0, eventId: 1}).explain("executionStats")`. Look for the unique `eventId_1` index in the winning plan.
+Run `db.event_content.getIndexes()` to inspect the unique `eventId_1` index. The winning plan for `db.event_content.find({eventId: 105}, {_id: 0, eventId: 1}).explain("executionStats")` uses that index.
 
 ## Shared event IDs
 
@@ -136,9 +116,9 @@ PostgreSQL assigns event and user IDs. MongoDB uses the same numeric IDs in `eve
 | `505` | Intro to Printmaking | Workshop |
 | `605` | Neighborhood Garden Day | Community event |
 
-The original historical users have IDs `201` through `204`. The demo customer accounts use IDs `211` through `215`, and their seed orders use `101` through `112`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. When adding an event fixture through migrations, use the same event ID in both databases. Store the title and category in PostgreSQL and the flexible event content in MongoDB.
+The original historical users have IDs `201` through `204`. Local test customers use IDs `211` through `215`, and their seed orders use `101` through `117`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. When adding an event fixture through migrations, use the same event ID in both databases. Store the title and category in PostgreSQL and the flexible event content in MongoDB.
 
-The fixtures include two events at one venue, repeat customers, orders spanning four months, and an event with no sales or reviews. The relational seed records one simulated payment per order, including zero-dollar bookings, and adjusts stock for the seeded items. Ticket and payment amounts are in USD.
+The fixtures include two events at one venue, repeat customers, orders spanning four months, and an event with no sales or reviews. Each seeded order buys one ticket type and records one simulated payment, including zero-dollar bookings. The seed adjusts stock for the purchased quantities. Ticket and payment amounts are in USD.
 
 ## Verify the seed data
 
@@ -150,7 +130,7 @@ docker compose exec -T redis redis-cli ping
 
 PostgreSQL and MongoDB should both show the eight fixture IDs above, plus any events added through the app. Redis should return `PONG`. The application will populate Redis through event views.
 
-## Rebuild the demo data
+## Reset local data
 
 The numbered initialization files run when the database volumes are empty. To rerun them after changing the schema or fixtures, or to return to the original data after testing, reset your local Compose stack. This deletes any local orders, reviews, and Redis data you added since startup.
 

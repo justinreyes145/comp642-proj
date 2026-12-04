@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/static/styles.css?v=6">
     <script src="/static/auth.js" defer></script>
     <script src="/static/event-categories.js?v=4" defer></script>
-    <script src="/static/admin-event-editor.js?v=5" type="module"></script>
+    <script src="/static/admin-event-editor.js?v=6" type="module"></script>
 </head>
 <body>
     <header class="site-header">
@@ -48,9 +48,11 @@
                                 <option value="">Choose a category</option>
                             </select>
                         </label>
-                        <label class="account-field">Start date and time (Pacific)
-                            <input name="starts_at" type="datetime-local" step="1" required>
-                        </label>
+                        <div class="account-field">
+                            <label for="event-start">Start date and time (Pacific)</label>
+                            <input id="event-start" name="starts_at" type="datetime-local" step="1" aria-describedby="event-start-lock" required>
+                            <small id="event-start-lock" hidden>The start time is locked once an event starts.</small>
+                        </div>
                         <label class="account-field">Venue
                             <select name="venue_id" required></select>
                         </label>

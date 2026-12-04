@@ -389,8 +389,8 @@ function showActionError(message, error) {
     if (error.status === 401) message.append(" ", eventSignInLink("Sign in"));
 }
 
-// Render a ticket's stock and quote, with actions for customers only.
-function ticketOption(ticket, canBuy) {
+// Show ticket prices and offer checkout only to customers while sales are open.
+function ticketOption(ticket, isCustomer, salesOpen) {
     const item = element("li");
     item.className = "event-ticket";
     const row = element("div");
@@ -407,7 +407,8 @@ function ticketOption(ticket, canBuy) {
     item.append(row);
     price.textContent = dollars.format(quotedPrice);
     available.textContent = `${remaining} available`;
-    if (!canBuy) return item;
+    available.hidden = !salesOpen;
+    if (!isCustomer || !salesOpen) return item;
 
     const quantityLabel = element("label", "Qty");
     const quantity = element("input");
@@ -619,6 +620,7 @@ async function viewEvent() {
     const definitions = loadCategoryDefinitions();
     const [event, account] = await Promise.all([getJson(`/events/${encodeURIComponent(eventId)}`), accountSession]);
     const isCustomer = account?.role === "customer";
+    const salesOpen = Date.parse(event.starts_at) > Date.now();
     title.textContent = event.title;
     document.title = `${event.title} | Event Ticketing`;
     const meta = element("p");
@@ -633,17 +635,18 @@ async function viewEvent() {
     results.append(element("p", ageLabel));
 
     results.append(element("h2", "Tickets"));
+    if (!salesOpen) results.append(element("p", "Ticket sales are closed for this event."));
     const tickets = event.ticket_types;
     if (tickets.length) {
         const ticketList = element("ul");
         ticketList.className = "event-ticket-list";
-        for (const ticket of tickets) ticketList.append(ticketOption(ticket, isCustomer));
+        for (const ticket of tickets) ticketList.append(ticketOption(ticket, isCustomer, salesOpen));
         results.append(ticketList);
     } else {
         results.append(element("p", "No ticket types are listed."));
     }
     if (!account) {
-        const action = tickets.some(ticket => ticket.quantity_remaining > 0)
+        const action = salesOpen && tickets.some(ticket => ticket.quantity_remaining > 0)
             ? "Sign in to buy tickets or leave a review" : "Sign in to leave a review";
         const prompt = element("p");
         prompt.append(eventSignInLink(action));

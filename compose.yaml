@@ -2,7 +2,7 @@ services:
   app:
     build: .
     environment:
-      POSTGRES_URL: postgresql://ticketing:ticketing_dev@postgres:5432/ticketing
+      POSTGRES_URL: postgresql://ticketing_app:ticketing_app_dev@postgres:5432/ticketing
       MONGO_URL: mongodb://mongo:27017/ticketing
       REDIS_URL: redis://redis:6379/0
       EVENT_DETAIL_CACHE_ENABLED: "${EVENT_DETAIL_CACHE_ENABLED:-1}"
@@ -59,9 +59,11 @@ services:
       - -f
       - /migrations/003_event_categories.sql
       - -f
-      - /migrations/004_demo_customers.sql
+      - /migrations/004_demo_customers_and_orders.sql
       - -f
       - /migrations/005_demo_event_dates.sql
+      - -f
+      - /migrations/006_event_sales_rules.sql
     depends_on:
       postgres:
         condition: service_healthy

@@ -63,6 +63,12 @@ docker compose exec -T redis redis-cli TTL event:105
 
 The 60-second TTL bounds how long cached details can lag behind the databases during local testing while leaving time to demonstrate a hit. Purchase, review, and admin edits invalidate the affected event cache after a successful write.
 
+### Run the Redis latency experiment
+
+Run `python experiments/run_benchmark.py` from the repository root with Docker Desktop running. The runner starts an isolated Compose project, checks the same event with both cache settings, and prints the comparison. It saves the [results](experiments/results.md) and [raw timings](experiments/samples.csv) before it exits. Each successful run replaces both files.
+
+The runner sets `EVENT_DETAIL_CACHE_ENABLED=0` for the baseline. In this mode, event details come from PostgreSQL and MongoDB and the response reports `X-Event-Cache: BYPASS`. The app still records Trending views. The demo defaults to caching enabled.
+
 ### Verify the customer checkout
 
 Sign in as a customer, open an event, and buy a ticket. Follow **View order** to see the recorded unit price. Open **Demo tools** on an available ticket to simulate a declined payment. The order count and remaining stock stay the same after the decline. The purchase API expects `expected_unit_price` alongside the ticket type and quantity. If the price or stock has changed, the API responds with the current values so the customer can review them before retrying.

@@ -5,6 +5,7 @@ services:
       POSTGRES_URL: postgresql://ticketing:ticketing_dev@postgres:5432/ticketing
       MONGO_URL: mongodb://mongo:27017/ticketing
       REDIS_URL: redis://redis:6379/0
+      EVENT_DETAIL_CACHE_ENABLED: "${EVENT_DETAIL_CACHE_ENABLED:-1}"
       DEMO_ADMIN_PASSWORD: TicketingAdmin2026!
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"

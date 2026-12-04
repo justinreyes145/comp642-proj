@@ -60,6 +60,7 @@ async def lifespan(app: FastAPI):
         app.state.event_content = database.event_content
         app.state.event_categories = database.event_categories
         app.state.redis = redis
+        app.state.event_detail_cache_enabled = os.environ.get("EVENT_DETAIL_CACHE_ENABLED", "1") != "0"
         yield
 
 
@@ -148,10 +149,11 @@ def event_details(
 ):
     """Serve cached or freshly assembled event details and record one view."""
     redis = request.app.state.redis
+    cache_enabled = request.app.state.event_detail_cache_enabled
     cache_key = f"event:{event_id}"
     response.headers["Cache-Control"] = "no-store"
 
-    cached = redis.get(cache_key)
+    cached = redis.get(cache_key) if cache_enabled else None
     if cached is not None:
         try:
             event = EventDetails.model_validate_json(cached)
@@ -182,11 +184,15 @@ def event_details(
 
     content = request.app.state.event_content.find_one({"eventId": event_id}, {"_id": 0})
     event = EventDetails(**summary, ticket_types=ticket_types, content=content or {})
-    with redis.pipeline() as pipe:
-        pipe.set(cache_key, event.model_dump_json(), ex=CACHE_TTL_SECONDS)
-        pipe.zincrby(TRENDING_KEY, 1, cache_key)
-        pipe.execute()
-    response.headers["X-Event-Cache"] = "MISS"
+    if cache_enabled:
+        with redis.pipeline() as pipe:
+            pipe.set(cache_key, event.model_dump_json(), ex=CACHE_TTL_SECONDS)
+            pipe.zincrby(TRENDING_KEY, 1, cache_key)
+            pipe.execute()
+        response.headers["X-Event-Cache"] = "MISS"
+    else:
+        redis.zincrby(TRENDING_KEY, 1, cache_key)
+        response.headers["X-Event-Cache"] = "BYPASS"
     return event
 
 

@@ -79,8 +79,8 @@ Part B requires at least eight meaningful MongoDB queries and demonstration of t
 - [x] **32. Connect all three databases through the API.** On a cache miss, `GET /events/{id}` combines PostgreSQL ticket and venue data with MongoDB event content and stores the result in Redis. Covers application integration and the required cross-database feature.
 - [x] **33. Cache event details with a TTL.** The README walkthrough shows a miss, database retrieval, cache population, and a subsequent hit. The cache expires after 60 seconds. Covers Part C, Redis Use Case 1.
 - [x] **34. Add shared event-cache invalidation.** Provide an `invalidate_event(event_id)` helper that clears cached details and preserves the trending score. Purchase, review, and admin write features use it after successful writes. (depends on item 33)
-- [ ] **35. Run the caching experiment.** Fetch the same event at least 10 times per condition, with and without caching. Record minimum, maximum, mean, and median latency in milliseconds. Covers the performance experiment. (depends on item 33)
-- [ ] **36. Chart and interpret the results.** Compare both conditions, explain the timing difference, describe when caching helps or can cause problems, and justify the TTL. Covers the performance visualization and analysis. (depends on item 35)
+- [x] **35. Run the caching experiment.** Measure 30 requests per condition for one seeded event with the cache disabled and with Redis hits. Record minimum, maximum, mean, and median latency in milliseconds and keep the raw measurements. Covers the performance experiment. (depends on item 33)
+- [x] **36. Compare and interpret the results.** Use the table and median bars in the [experiment results](../experiments/results.md) to explain the timing difference, when caching helps or can cause problems, and why the app uses a 60-second TTL. Covers the performance visualization and analysis. (depends on item 35)
 
 ## Milestones and final submission
 

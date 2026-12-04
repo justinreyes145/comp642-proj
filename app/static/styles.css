@@ -43,7 +43,7 @@ nav a {
     text-decoration: none;
 }
 
-nav a span, nav a:hover, nav a[aria-current="page"] { color: var(--primary); }
+nav a:hover, nav a[aria-current="page"] { color: var(--primary); }
 
 nav a[aria-current="page"] { border-color: var(--primary); }
 
@@ -121,6 +121,45 @@ p { margin: .5rem 0 1rem; }
 .event-ticket .purchase-status, .review-actions p { margin: 0; }
 
 .event-ticket .purchase-status:not(:empty) { margin-top: .35rem; }
+
+.order-summary { border: 1px solid var(--line); }
+
+.order-summary + .order-summary { margin-top: 1rem; }
+
+.order-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .25rem 1rem;
+    padding: .65rem .75rem;
+}
+
+.order-header h3, .order-header p { margin: 0; }
+
+.order-header p, .order-ticket-name { color: var(--muted); }
+
+.order-summary .table-wrap { border: 0; border-top: 1px solid var(--line); }
+
+.order-items th, .order-items td { padding: .45rem .75rem; }
+
+.order-items tbody td:first-child { overflow-wrap: anywhere; }
+
+.order-items tbody tr:nth-child(even) { background: var(--surface); }
+
+.order-items thead th:nth-child(2) { width: 1%; }
+
+.order-items thead th:nth-child(3) { width: 7rem; }
+
+.order-items thead th:not(:first-child), .order-items tbody td:not(:first-child), .order-items tfoot td {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.order-ticket-name { display: block; font-size: .9rem; }
+
+.order-items tfoot { border-top: 1px solid var(--line); font-weight: 700; }
 
 .review-form {
     display: grid;

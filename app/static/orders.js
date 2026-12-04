@@ -22,37 +22,53 @@ function createElement(tag, text) {
     return node;
 }
 
-// Display an individual customer order.
-function displayOrder(order) {
-    const section = createElement("section");
-    section.className = "ticket-option";
-    section.id = `order-${order.id}`;
-
-    const heading = createElement("h3", `Order #${order.id}`);
-
-    const date = createElement(
-        "p",
-        `Purchase date: ${orderDate.format(new Date(order.created_at))}`
-    );
-
-    const itemsHeading = createElement("h4", "Tickets purchased");
-    const itemsList = createElement("ul");
-
-    for (const item of order.items) {
-        const itemText =
-            `${item.event_title} - ${item.ticket_name} × ${item.quantity} ` +
-            `(${orderDollars.format(Number(item.unit_price))} each)`;
-
-        itemsList.append(createElement("li", itemText));
+// Display the tickets as individual rows with the quantity and price aligned.
+function orderItemsTable(order) {
+    const wrapper = createElement("div");
+    wrapper.className = "table-wrap";
+    const table = createElement("table");
+    table.className = "order-items";
+    table.setAttribute("aria-label", `Tickets purchased for order #${order.id}`);
+    const header = table.createTHead().insertRow();
+    for (const title of ["Event / ticket type", "Qty", "Unit price"]) {
+        const cell = createElement("th", title);
+        cell.scope = "col";
+        header.append(cell);
     }
 
-    const total = createElement(
-        "p",
-        `Total paid: ${orderDollars.format(Number(order.total))}`
+    const body = table.createTBody();
+    for (const item of order.items) {
+        const row = body.insertRow();
+        const ticketName = createElement("span", item.ticket_name);
+        ticketName.className = "order-ticket-name";
+        row.insertCell().append(createElement("strong", item.event_title), ticketName);
+        row.insertCell().textContent = item.quantity;
+        row.insertCell().textContent = orderDollars.format(Number(item.unit_price));
+    }
+
+    const footer = table.createTFoot().insertRow();
+    const totalLabel = createElement("th", "Total paid");
+    totalLabel.scope = "row";
+    totalLabel.colSpan = 2;
+    footer.append(totalLabel);
+    footer.insertCell().textContent = orderDollars.format(Number(order.total));
+    wrapper.append(table);
+    return wrapper;
+}
+
+// Display the order number and purchase date above the ticket rows.
+function displayOrder(order) {
+    const section = createElement("section");
+    section.className = "order-summary";
+    section.id = `order-${order.id}`;
+
+    const header = createElement("header");
+    header.className = "order-header";
+    header.append(
+        createElement("h3", `Order #${order.id}`),
+        createElement("p", `Purchase date: ${orderDate.format(new Date(order.created_at))}`)
     );
-
-    section.append(heading, date, itemsHeading, itemsList, total);
-
+    section.append(header, orderItemsTable(order));
     return section;
 }
 

@@ -19,7 +19,7 @@ Open [the ticketing app](http://127.0.0.1:8000/) to browse and filter events. Th
 
 On fresh volumes, PostgreSQL and MongoDB run the numbered initialization files in their `init` directories. PostgreSQL 17, MongoDB 8.0, and Redis 7.4 are configured in `compose.yaml`. The published ports listen on localhost.
 
-The `postgres-migrate` and `mongo-migrate` services apply migrations and add category fixtures before the app starts. Running `docker compose up -d --build --wait` adds the built-in definitions to MongoDB's `event_categories` collection on existing volumes and preserves existing definitions, event content, reviews, and ticket inventory. The app then creates the demo admin if the account is absent.
+The `postgres-migrate` and `mongo-migrate` services apply migrations and add demo fixtures before the app starts. Running `docker compose up -d --build --wait` applies them to existing volumes and preserves existing categories, event content, reviews, and orders. Demo orders consume stock only when inserted. The app then creates the demo admin if the account is absent.
 
 | Service | Local connection |
 | --- | --- |
@@ -37,7 +37,19 @@ If a database port is in use, set `POSTGRES_PORT`, `MONGO_PORT`, or `REDIS_PORT`
 
 Opening **My Orders** while signed out takes you to sign-in. Signing in as a customer then opens your order history.
 
-PostgreSQL stores the role and an Argon2 password hash. The browser receives an HTTP-only session cookie, and Redis sessions expire after eight hours. Historical seed users still appear in the order and review data. Register a new account to try the customer flow.
+PostgreSQL stores the role and an Argon2 password hash. The browser receives an HTTP-only session cookie, and Redis sessions expire after eight hours.
+
+### Demo customer accounts
+
+Use these customer accounts for local testing. Open **My Orders** after signing in. The counts below apply to a fresh seed.
+
+| Email | Password | Customer | Seeded orders | What to show |
+| --- | --- | --- | ---: | --- |
+| `a@demo.test` | `demo1234` | Ava Chen | 4 | Repeat purchases and orders with multiple ticket types |
+| `b@demo.test` | `demo1234` | Ben Ortiz | 3 | Conference, concert, and sports purchases |
+| `m@demo.test` | `demo1234` | Mia Park | 3 | Group bookings for conferences, workshops, and community events |
+| `n@demo.test` | `demo1234` | Noah Reed | 2 | A paid concert order and a free campus visit |
+| `z@demo.test` | `demo1234` | Zoe Diaz | 0 | Empty order history followed by a live checkout |
 
 The account API is under `/auth`. Future customer routes can use `CurrentUser` from `app.auth` to get the signed-in account. Admin page and API routes can depend on `AdminUser`, which checks the role in PostgreSQL and returns `403` for signed-in customers.
 
@@ -124,9 +136,9 @@ PostgreSQL assigns event and user IDs. MongoDB uses the same numeric IDs in `eve
 | `505` | Intro to Printmaking | Workshop |
 | `605` | Neighborhood Garden Day | Community event |
 
-Seed users have IDs `201` through `204`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. When adding a fixture through migrations, use the same event ID in both databases. Store the title and category in PostgreSQL and the flexible event content in MongoDB.
+The original historical users have IDs `201` through `204`. The demo customer accounts use IDs `211` through `215`, and their seed orders use `101` through `112`. Use IDs below `1000` for shared fixtures. PostgreSQL generates IDs starting at `1000` for ordinary inserts. When adding an event fixture through migrations, use the same event ID in both databases. Store the title and category in PostgreSQL and the flexible event content in MongoDB.
 
-The fixtures include two events at one venue, repeat customers, orders spanning three months, and an event with no sales or reviews. The relational seed records one simulated payment per order and derives starting inventory from the order items. Ticket and payment amounts are in USD.
+The fixtures include two events at one venue, repeat customers, orders spanning four months, and an event with no sales or reviews. The relational seed records one simulated payment per order, including zero-dollar bookings, and adjusts stock for the seeded items. Ticket and payment amounts are in USD.
 
 ## Verify the seed data
 

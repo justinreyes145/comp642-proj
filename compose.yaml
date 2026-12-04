@@ -58,6 +58,8 @@ services:
       - /migrations/002_event_title_search.sql
       - -f
       - /migrations/003_event_categories.sql
+      - -f
+      - /migrations/004_demo_customers.sql
     depends_on:
       postgres:
         condition: service_healthy
